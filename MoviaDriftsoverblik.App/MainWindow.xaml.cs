@@ -1,24 +1,54 @@
-﻿using System.Text;
+﻿
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using Microsoft.Win32;
 
 namespace MoviaDriftsoverblik.App
 {
-    /// <summary>
-    /// Interaction logic for MainWindow.xaml
-    /// </summary>
+    // KLASSE:
+    // MainWindow er vores WPF-vindue.
+    // partial betyder, at klassen også har en del,
+    // som WPF automatisk genererer fra XAML.
     public partial class MainWindow : Window
     {
+        // KONSTRUKTØR:
+        // Kaldes, når MainWindow bliver oprettet.
         public MainWindow()
         {
+            // METODE:
+            // Indlæser elementerne fra MainWindow.xaml.
             InitializeComponent();
+        }
+
+        // METODE / EVENTHANDLER:
+        // Kaldes, når medarbejderen klikker på CSV-knappen.
+        private void VaelgCsv_Click(object sender, RoutedEventArgs e)
+        {
+            // OBJEKT:
+            // Opretter et dialogvindue til valg af fil.
+            OpenFileDialog dialog = new OpenFileDialog();
+
+            // EGENSKAB:
+            // Bestemmer dialogvinduets overskrift.
+            dialog.Title = "Vælg Visit Records CSV";
+
+            // EGENSKAB:
+            // Filtrerer visningen til CSV-filer.
+            dialog.Filter = "CSV-filer (*.csv)|*.csv";
+
+            // BETINGELSE:
+            // Fortsætter kun, hvis brugeren har valgt en fil.
+            if (dialog.ShowDialog() == true)
+            {
+                // VARIABEL:
+                // Gemmer filnavnet uden mappens placering.
+                string filnavn = System.IO.Path.GetFileName(
+                    dialog.FileName
+                );
+
+                // EGENSKAB:
+                // Ændrer teksten i vores WPF-vindue.
+                FilStatus.Text = $"Valgt fil: {filnavn}";
+            }
         }
     }
 }
