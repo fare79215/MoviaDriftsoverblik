@@ -9,66 +9,220 @@
         WindowStartupLocation="CenterScreen">
 
     <!-- GRID:
-         Opdeler hovedvinduet i tre områder:
-         overskrift, filvalg og importresultater. -->
+         Opdeler hovedvinduet i fem områder:
+         overskrift, import, datovalg, status og resultater. -->
     <Grid Margin="35">
 
         <!-- RÆKKEDEFINITIONER:
-             De første to områder tilpasses indholdet.
-             Det sidste bruger resten af vinduet. -->
+             De fire første rækker tilpasses indholdet.
+             Den sidste bruger resten af vinduet. -->
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- TEXTBLOCK:
-             Viser programmets hovedoverskrift. -->
+        <!-- HOVEDOVERSKRIFT:
+             Viser navnet på vores WPF-applikation. -->
         <TextBlock Grid.Row="0"
                    Text="Movia Trafikcenter - Driftsoverblik"
-                   FontSize="32"
+                   FontSize="30"
                    FontWeight="Bold"
-                   Margin="0,0,0,35"/>
+                   Margin="0,0,0,30"/>
 
-        <!-- STACKPANEL:
-             Indeholder tekst og knap til CSV-import. -->
+        <!-- IMPORTOMRÅDE:
+             Her vælger brugeren en eller flere CSV-filer. -->
         <StackPanel Grid.Row="1"
                     Margin="0,0,0,25">
 
-            <!-- TEXTBLOCK:
-                 Beskriver importfunktionen. -->
             <TextBlock Text="Importér Visit Records"
-                       FontSize="24"
-                       Margin="0,0,0,20"/>
+                       FontSize="22"
+                       Margin="0,0,0,15"/>
 
-            <!-- BUTTON:
-                 Åbner filvælgeren.
-                 Klikket håndteres i MainWindow.xaml.cs. -->
-            <Button Content="Vælg CSV-fil"
+            <!-- KNAP:
+                 Åbner filvælgeren via VaelgCsv_Click. -->
+            <Button Content="Vælg CSV-filer"
                     Width="240"
-                    Height="60"
+                    Height="50"
                     FontSize="16"
                     HorizontalAlignment="Left"
                     Click="VaelgCsv_Click"/>
-
         </StackPanel>
 
-        <!-- SCROLLVIEWER:
-             Gør det muligt at rulle gennem
-             samtlige importerede driftsdatoer. -->
-        <ScrollViewer Grid.Row="2"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
+        <!-- DATOVALG:
+             Bruges til både detaljeret visning og sletning. -->
+        <StackPanel Grid.Row="2"
+                    Margin="0,0,0,20">
 
-            <!-- TEXTBLOCK:
-                 Viser både samlet importstatus
-                 og resultater for alle driftsdatoer. -->
-            <TextBlock x:Name="FilStatus"
-                       FontSize="18"
-                       TextWrapping="Wrap"
-                       Margin="0,0,15,15"/>
+            <TextBlock Text="Administrér driftsdatoer"
+                       FontSize="22"
+                       Margin="0,0,0,15"/>
 
-        </ScrollViewer>
+            <StackPanel Orientation="Horizontal">
+
+                <!-- COMBOBOX:
+                     Indeholder de importerede datoer.
+                     Ved ændret valg opdateres detaljelisten. -->
+                <ComboBox x:Name="DriftsdatoValg"
+                          Width="220"
+                          Height="45"
+                          FontSize="16"
+                          ItemStringFormat="{}{0:dd-MM-yyyy}"
+                          SelectionChanged="DriftsdatoValg_SelectionChanged"
+                          Margin="0,0,15,0"/>
+
+                <!-- NY KNAP:
+                     Åbner fanen med individuelle busbesøg. -->
+                <Button Content="Vis busbesøg"
+                        Width="170"
+                        Height="45"
+                        FontSize="16"
+                        Margin="0,0,15,0"
+                        Click="VisBusbesoeg_Click"/>
+
+                <!-- SLETTEKNAP:
+                     Sletter den valgte dato efter bekræftelse. -->
+                <Button Content="Slet valgt dato"
+                        Width="180"
+                        Height="45"
+                        FontSize="16"
+                        Click="SletDriftsdato_Click"/>
+
+            </StackPanel>
+        </StackPanel>
+
+        <!-- STATUS:
+             Viser beskeder om CSV-import og sletning. -->
+        <TextBlock Grid.Row="3"
+                   x:Name="ImportStatus"
+                   FontSize="16"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   Text="Ingen CSV-filer importeret endnu."
+                   Margin="0,0,0,20"/>
+
+        <!-- TABCONTROL:
+             Indeholder to faner:
+             1. Samlet oversigt
+             2. Detaljerede busregistreringer -->
+        <TabControl Grid.Row="4"
+                    x:Name="ResultatFaner"
+                    FontSize="15">
+
+            <!-- FANE 1:
+                 Viser eksisterende statistik og alle datoer. -->
+            <TabItem Header="Samlet oversigt">
+
+                <!-- SCROLLVIEWER:
+                     Giver mulighed for at rulle
+                     gennem hele den daglige statistik. -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Padding="10">
+
+                    <TextBlock x:Name="FilStatus"
+                               FontSize="18"
+                               TextWrapping="Wrap"
+                               Margin="0,0,15,15"/>
+
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- FANE 2:
+                 Viser alle busbesøg fra den valgte dato. -->
+            <TabItem x:Name="DetaljerTab"
+                     Header="Busbesøg pr. dato">
+
+                <!-- GRID:
+                     Den øverste række viser dagens statistik.
+                     Den nederste viser alle busbesøg. -->
+                <Grid Margin="10">
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- TEKST:
+                         Viser valgt dato, antal busbesøg
+                         og samlede opholdsminutter. -->
+                    <TextBlock Grid.Row="0"
+                               x:Name="DetaljerStatus"
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,15"/>
+
+                    <!-- DATAGRID:
+                         Viser én række for hvert busbesøg.
+                         Brugeren kan sortere ved at klikke
+                         på kolonneoverskrifterne. -->
+                    <DataGrid Grid.Row="1"
+                              x:Name="BusbesoegTabel"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              EnableRowVirtualization="True"
+                              EnableColumnVirtualization="True"
+                              SelectionMode="Single"
+                              GridLinesVisibility="Horizontal"
+                              FontSize="14">
+
+                        <!-- KOLONNER:
+                             Binding forbinder kolonnerne
+                             med vores Busbesoeg-objekter. -->
+                        <DataGrid.Columns>
+
+                            <!-- OPERATØR:
+                                 Viser hvem der har kørt bussen. -->
+                            <DataGridTextColumn
+                                Header="Operatør"
+                                Binding="{Binding OperatoerKode}"
+                                Width="*"/>
+
+                            <!-- INDGANGSTID:
+                                 Viser faktisk dato og klokkeslæt,
+                                 så tider over midnat er tydelige. -->
+                            <DataGridTextColumn
+                                Header="Indgangstid"
+                                Binding="{Binding Indgangstid, StringFormat='{}{0:dd-MM-yyyy HH:mm}'}"
+                                Width="180"/>
+
+                            <!-- UDGANGSTID:
+                                 Viser dato og klokkeslæt
+                                 for bussens afgang. -->
+                            <DataGridTextColumn
+                                Header="Udgangstid"
+                                Binding="{Binding Udgangstid, StringFormat='{}{0:dd-MM-yyyy HH:mm}'}"
+                                Width="180"/>
+
+                            <!-- OPHOLDSMINUTTER:
+                                 Viser den enkelte registrerings
+                                 opholdstid i minutter. -->
+                            <DataGridTextColumn
+                                Header="Minutter"
+                                Binding="{Binding Opholdsminutter}"
+                                Width="90"/>
+
+                            <!-- BEREGNET UDGANG:
+                                 Et flueben betyder, at udgangstiden
+                                 er beregnet automatisk. -->
+                            <DataGridCheckBoxColumn
+                                Header="Beregnet udgang"
+                                Binding="{Binding ErUdgangstidBeregnet}"
+                                Width="140"/>
+
+                        </DataGrid.Columns>
+
+                    </DataGrid>
+
+                </Grid>
+            </TabItem>
+
+        </TabControl>
 
     </Grid>
 </Window>

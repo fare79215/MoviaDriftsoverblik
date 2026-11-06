@@ -3,190 +3,429 @@ using System;
 using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 using MoviaDriftsoverblik.App.Services;
 
 // NAMESPACE:
-// Angiver hvilket projekt hovedvinduet tilhører.
+// Angiver projektets namespace.
 namespace MoviaDriftsoverblik.App
 {
     // KLASSE:
-    // MainWindow er programmets hovedvindue.
-    // Klassen håndterer brugerens handlinger
-    // og viser resultaterne fra CSV-importen.
+    // MainWindow håndterer brugergrænsefladen.
+    //
+    // Klassen viser både samlet statistik
+    // og detaljerede busregistreringer.
     public partial class MainWindow : Window
     {
+        // PRIVAT FELT:
+        // Gemmer importerede busbesøg i hukommelsen,
+        // så vi kan hente detaljer, kontrollere dubletter
+        // og slette importerede datoer.
+        private readonly DriftsdagRegisterService
+            _driftsdagRegister = new();
+
         // CONSTRUCTOR:
-        // Opretter hovedvinduet og indlæser XAML.
+        // Initialiserer hovedvinduet.
         public MainWindow()
         {
+            // METODE:
+            // Indlæser vores XAML-brugergrænseflade.
             InitializeComponent();
+
+            // METODEKALD:
+            // Viser en tom oversigt ved opstart.
+            OpdaterOversigt();
         }
 
-        // METODE (EVENT HANDLER):
-        // Kaldes når medarbejderen klikker
-        // på knappen "Vælg CSV-fil".
+        // EVENT HANDLER:
+        // Kaldes når brugeren klikker på
+        // knappen til CSV-import.
         private void VaelgCsv_Click(
             object sender,
             RoutedEventArgs e)
         {
             // OBJEKT:
-            // Opretter dialogvinduet til filvalg.
+            // Opretter dialogen til valg af CSV-filer.
             OpenFileDialog dialog = new OpenFileDialog
             {
-                // EGENSKAB:
-                // Viser CSV-filer som standard.
+                // FILTER:
+                // Viser CSV-filer i dialogvinduet.
                 Filter = "CSV-filer (*.csv)|*.csv",
 
-                // EGENSKAB:
-                // Angiver overskriften i dialogvinduet.
+                // TEKST:
+                // Viser filvælgerens overskrift.
                 Title = "Vælg en eller flere CSV-filer",
 
-                // EGENSKAB (BOOL):
-                // Tillader at medarbejderen vælger
-                // flere CSV-filer på én gang.
+                // BOOL:
+                // Tillader valg af flere filer.
                 Multiselect = true,
 
-                // EGENSKAB (BOOL):
-                // Kontrollerer at filerne findes.
+                // BOOL:
+                // Kontrollerer at filerne eksisterer.
                 CheckFileExists = true
             };
 
             // BETINGELSE:
-            // Hvis medarbejderen annullerer filvalget,
-            // afsluttes metoden uden at importere.
+            // Afbryder hvis brugeren ikke vælger filer.
             if (dialog.ShowDialog() != true)
             {
                 return;
             }
 
             // TRY/CATCH:
-            // Forsøger at importere alle valgte filer
-            // og håndterer eventuelle fejl.
+            // Håndterer fejl under CSV-importen.
             try
             {
                 // OBJEKT:
-                // Opretter vores masseimportservice.
+                // Opretter vores eksisterende importservice.
                 CsvMasseImportService importService = new();
 
                 // METODEKALD:
-                // Sender alle valgte CSV-filer
-                // til den eksisterende service.
-                // Resultatet returneres først,
-                // når alle filer er behandlet.
-                var alleBusbesoeg = importService.LaesFiler(
+                // Læser alle valgte CSV-filer og
+                // returnerer gyldige busbesøg.
+                var nyeBusbesoeg = importService.LaesFiler(
                     dialog.FileNames);
 
-                // LINQ:
-                // Grupperer alle busbesøg efter driftsdato
-                // og sorterer datoerne kronologisk.
-                var dage = alleBusbesoeg
-                    .GroupBy(b => b.Driftsdato)
-                    .OrderBy(g => g.Key)
-                    .ToList();
+                // METODEKALD:
+                // Gemmer busbesøgene i vores register.
+                // Registret udfører den eksisterende
+                // dubletkontrol.
+                _driftsdagRegister.ImporterBusbesoeg(
+                    nyeBusbesoeg);
 
-                // VARIABEL (INT):
-                // Beregner det samlede antal busbesøg.
-                int antalBusser = alleBusbesoeg.Count;
-
-                // LINQ:
-                // Beregner de samlede opholdsminutter.
-                int antalMinutter = alleBusbesoeg
-                    .Sum(b => b.Opholdsminutter);
-
-                // LINQ:
-                // Tæller de udgangstider, som programmet
-                // selv har beregnet.
-                int beregnedeUdgange = alleBusbesoeg
-                    .Count(b => b.ErUdgangstidBeregnet);
-
-                // OBJEKT:
-                // StringBuilder samler teksten,
-                // som skal vises i hovedvinduet.
-                StringBuilder resultat = new();
+                // METODEKALD:
+                // Opdaterer både statistik og detaljeliste.
+                OpdaterOversigt();
 
                 // OUTPUT:
-                // Viser status for CSV-importen.
-                resultat.AppendLine("CSV-IMPORT GENNEMFØRT");
-                resultat.AppendLine();
-
-                // OUTPUT:
-                // Viser hvor mange CSV-filer
-                // medarbejderen har valgt.
-                resultat.AppendLine(
-                    $"Antal CSV-filer: {dialog.FileNames.Length}");
-
-                // OUTPUT:
-                // Viser antallet af forskellige driftsdatoer.
-                resultat.AppendLine(
-                    $"Antal driftsdage: {dage.Count}");
-
-                // OUTPUT:
-                // Viser antal Success-registreringer.
-                resultat.AppendLine(
-                    $"Success-registreringer: {antalBusser}");
-
-                // OUTPUT:
-                // Viser de samlede opholdsminutter.
-                resultat.AppendLine(
-                    $"Opholdsminutter: {antalMinutter}");
-
-                // OUTPUT:
-                // Viser automatisk beregnede udgangstider.
-                resultat.AppendLine(
-                    $"Beregnede udgangstider: {beregnedeUdgange}");
-
-                // OUTPUT:
-                // Tilføjer en tom linje og overskriften
-                // til den daglige statistik.
-                resultat.AppendLine();
-                resultat.AppendLine("RESULTATER PR. DAG");
-                resultat.AppendLine();
-
-                // LØKKE (FOREACH):
-                // Gennemgår ALLE importerede driftsdatoer.
-                // Der er ingen begrænsning på otte dage.
-                foreach (var dag in dage)
-                {
-                    // LINQ:
-                    // Beregner hvor mange busbesøg
-                    // der findes på den aktuelle dato.
-                    int dagensBusser = dag.Count();
-
-                    // LINQ:
-                    // Beregner det samlede antal
-                    // opholdsminutter for dagen.
-                    int dagensMinutter = dag
-                        .Sum(b => b.Opholdsminutter);
-
-                    // OUTPUT:
-                    // Viser dagens dato, antal busser
-                    // og samlede opholdsminutter.
-                    resultat.AppendLine(
-                        $"{dag.Key:dd-MM-yyyy}: " +
-                        $"{dagensBusser} busser, " +
-                        $"{dagensMinutter} minutter");
-                }
-
-                // OUTPUT:
-                // Viser den samlede statistik og
-                // samtlige datoer i hovedvinduet.
-                // ScrollViewer i XAML giver mulighed
-                // for at rulle gennem hele oversigten.
-                FilStatus.Text = resultat.ToString();
+                // Viser en besked om gennemført import.
+                ImportStatus.Text =
+                    "CSV-IMPORT GENNEMFØRT" +
+                    Environment.NewLine +
+                    $"CSV-filer valgt: {dialog.FileNames.Length}" +
+                    Environment.NewLine +
+                    $"Nye busbesøg: {nyeBusbesoeg.Count}";
             }
             catch (Exception fejl)
             {
                 // FEJLHÅNDTERING:
-                // Hvis en fil ikke kan behandles,
-                // vises en fejl for den samlede import.
-                FilStatus.Text =
+                // Viser fejl uden at overskrive
+                // allerede importerede busbesøg.
+                ImportStatus.Text =
                     "CSV-IMPORT AFVIST" +
-                    Environment.NewLine +
-                    "En eller flere filer kunne ikke behandles." +
                     Environment.NewLine +
                     fejl.Message;
             }
+        }
+
+        // NY EVENT HANDLER:
+        // Kaldes når brugeren vælger en anden
+        // driftsdato i ComboBox.
+        private void DriftsdatoValg_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+            // METODEKALD:
+            // Opdaterer listen over busregistreringer
+            // til den valgte dato.
+            OpdaterDetaljer();
+        }
+
+        // NY EVENT HANDLER:
+        // Kaldes når brugeren klikker
+        // på knappen "Vis busbesøg".
+        private void VisBusbesoeg_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            // BETINGELSE:
+            // Kontrollerer at en dato er valgt.
+            if (DriftsdatoValg.SelectedItem is not DateTime)
+            {
+                // MESSAGEBOX:
+                // Beder brugeren vælge en dato.
+                MessageBox.Show(
+                    "Vælg først en driftsdato.",
+                    "Ingen dato valgt",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+
+                return;
+            }
+
+            // METODEKALD:
+            // Opdaterer busbesøgene for datoen.
+            OpdaterDetaljer();
+
+            // EGENSKAB:
+            // Skifter automatisk til detaljefanen.
+            DetaljerTab.IsSelected = true;
+        }
+
+        // NY METODE:
+        // Finder og viser alle busbesøg
+        // fra den aktuelt valgte dato.
+        private void OpdaterDetaljer()
+        {
+            // BETINGELSE:
+            // Kontrollerer at en dato er valgt.
+            if (DriftsdatoValg.SelectedItem is not DateTime valgtDato)
+            {
+                // DATAGRID:
+                // Fjerner tidligere registreringer,
+                // hvis ingen dato er valgt.
+                BusbesoegTabel.ItemsSource = null;
+
+                // OUTPUT:
+                // Viser en vejledning til brugeren.
+                DetaljerStatus.Text =
+                    "Vælg en driftsdato for at se busbesøg.";
+
+                return;
+            }
+
+            // METODEKALD:
+            // Henter de importerede busbesøg
+            // fra vores eksisterende register.
+            var alleBusbesoeg =
+                _driftsdagRegister.HentAlle();
+
+            // LINQ:
+            // Where filtrerer registreringerne
+            // efter den valgte kalenderdato.
+            //
+            // OrderBy sorterer efter indgangstid.
+            // ThenBy sorterer efter operatør,
+            // hvis flere busser har samme tidspunkt.
+            // ToList opretter listen til DataGrid.
+            var busbesoegForDato = alleBusbesoeg
+                .Where(b => b.Driftsdato.Date == valgtDato.Date)
+                .OrderBy(b => b.Indgangstid)
+                .ThenBy(b => b.OperatoerKode)
+                .ToList();
+
+            // LINQ:
+            // Beregner de samlede opholdsminutter
+            // for den valgte dato.
+            int dagensMinutter = busbesoegForDato
+                .Sum(b => b.Opholdsminutter);
+
+            // OUTPUT:
+            // Viser dato, busantal og minutter.
+            DetaljerStatus.Text =
+                $"Dato: {valgtDato:dd-MM-yyyy}  |  " +
+                $"Busbesøg: {busbesoegForDato.Count}  |  " +
+                $"Opholdsminutter: {dagensMinutter}";
+
+            // DATABINDING:
+            // Kobler listen af Busbesoeg-objekter
+            // direkte til tabellen i vores XAML.
+            //
+            // DataGrid opretter én række pr. objekt.
+            BusbesoegTabel.ItemsSource = busbesoegForDato;
+        }
+
+        // EVENT HANDLER:
+        // Sletter busbesøg fra den valgte dato
+        // efter brugerens bekræftelse.
+        private void SletDriftsdato_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            // BETINGELSE:
+            // Kontrollerer om der er valgt en dato.
+            if (DriftsdatoValg.SelectedItem is not DateTime valgtDato)
+            {
+                MessageBox.Show(
+                    "Vælg en driftsdato, som skal slettes.",
+                    "Ingen dato valgt",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+
+                return;
+            }
+
+            // MESSAGEBOX:
+            // Beder brugeren bekræfte sletningen.
+            MessageBoxResult svar = MessageBox.Show(
+                $"Vil du slette alle busbesøg fra " +
+                $"{valgtDato:dd-MM-yyyy}?" +
+                Environment.NewLine +
+                Environment.NewLine +
+                "Denne handling fjerner alle " +
+                "registreringer for den valgte dato.",
+                "Bekræft sletning",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            // BETINGELSE:
+            // Stopper hvis brugeren ikke vælger Ja.
+            if (svar != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            // METODEKALD:
+            // Sletter registreringerne fra registret.
+            int antalSlettede =
+                _driftsdagRegister.SletDriftsdato(valgtDato);
+
+            // METODEKALD:
+            // Opdaterer både statistik, datovælger
+            // og detaljerede busregistreringer.
+            OpdaterOversigt();
+
+            // OUTPUT:
+            // Viser resultatet af sletningen.
+            ImportStatus.Text =
+                "DRIFTSDATO SLETTET" +
+                Environment.NewLine +
+                $"Dato: {valgtDato:dd-MM-yyyy}" +
+                Environment.NewLine +
+                $"Slettede busbesøg: {antalSlettede}";
+        }
+
+        // METODE:
+        // Opdaterer den samlede statistik,
+        // datovælgeren og den detaljerede liste.
+        private void OpdaterOversigt()
+        {
+            // METODEKALD:
+            // Henter alle importerede busbesøg.
+            var alleBusbesoeg =
+                _driftsdagRegister.HentAlle();
+
+            // LINQ:
+            // Grupperer busbesøg efter dato
+            // og sorterer datoerne kronologisk.
+            var dage = alleBusbesoeg
+                .GroupBy(b => b.Driftsdato.Date)
+                .OrderBy(g => g.Key)
+                .ToList();
+
+            // LINQ:
+            // Opretter en liste over alle datoer.
+            var datoer = dage
+                .Select(d => d.Key)
+                .ToList();
+
+            // VARIABEL:
+            // Husker brugerens tidligere valgte dato,
+            // hvis den stadig findes efter opdateringen.
+            DateTime? tidligereValgtDato =
+                DriftsdatoValg.SelectedItem is DateTime dato
+                    ? dato
+                    : null;
+
+            // COMBOBOX:
+            // Opdaterer listen med importerede datoer.
+            DriftsdatoValg.ItemsSource = datoer;
+
+            // BETINGELSE:
+            // Vælger en dato, hvis der findes registreringer.
+            if (datoer.Count > 0)
+            {
+                // BETINGELSE:
+                // Bevarer den tidligere dato, hvis
+                // den stadig er i listen.
+                if (tidligereValgtDato.HasValue &&
+                    datoer.Contains(tidligereValgtDato.Value))
+                {
+                    DriftsdatoValg.SelectedItem =
+                        tidligereValgtDato.Value;
+                }
+                else
+                {
+                    // Vælger den første dato automatisk.
+                    DriftsdatoValg.SelectedItem = datoer[0];
+                }
+            }
+            else
+            {
+                // Fjerner datovalget, hvis registret er tomt.
+                DriftsdatoValg.SelectedItem = null;
+            }
+
+            // METODEKALD:
+            // Opdaterer også de detaljerede busbesøg.
+            OpdaterDetaljer();
+
+            // BETINGELSE:
+            // Stopper hvis der ikke er nogen data.
+            if (alleBusbesoeg.Count == 0)
+            {
+                FilStatus.Text =
+                    "Ingen importerede driftsdatoer.";
+
+                return;
+            }
+
+            // VARIABEL:
+            // Beregner samlet antal busbesøg.
+            int antalBusser = alleBusbesoeg.Count;
+
+            // LINQ:
+            // Beregner samlede opholdsminutter.
+            int antalMinutter = alleBusbesoeg
+                .Sum(b => b.Opholdsminutter);
+
+            // LINQ:
+            // Tæller automatisk beregnede udgangstider.
+            int beregnedeUdgange = alleBusbesoeg
+                .Count(b => b.ErUdgangstidBeregnet);
+
+            // OBJEKT:
+            // Samler statistikken som tekst.
+            StringBuilder resultat = new();
+
+            // OUTPUT:
+            // Viser den samlede statistik.
+            resultat.AppendLine("SAMLET DRIFTSOVERBLIK");
+            resultat.AppendLine();
+
+            resultat.AppendLine(
+                $"Antal driftsdage: {dage.Count}");
+
+            resultat.AppendLine(
+                $"Success-registreringer: {antalBusser}");
+
+            resultat.AppendLine(
+                $"Opholdsminutter: {antalMinutter}");
+
+            resultat.AppendLine(
+                $"Beregnede udgangstider: {beregnedeUdgange}");
+
+            // OUTPUT:
+            // Overskrift til den daglige statistik.
+            resultat.AppendLine();
+            resultat.AppendLine("RESULTATER PR. DAG");
+            resultat.AppendLine();
+
+            // FOREACH:
+            // Gennemgår alle de importerede datoer.
+            foreach (var dag in dage)
+            {
+                // LINQ:
+                // Tæller dagens busbesøg.
+                int dagensBusser = dag.Count();
+
+                // LINQ:
+                // Beregner dagens opholdsminutter.
+                int dagensMinutter = dag
+                    .Sum(b => b.Opholdsminutter);
+
+                // OUTPUT:
+                // Viser statistik for den aktuelle dato.
+                resultat.AppendLine(
+                    $"{dag.Key:dd-MM-yyyy}: " +
+                    $"{dagensBusser} busser, " +
+                    $"{dagensMinutter} minutter");
+            }
+
+            // OUTPUT:
+            // Viser alle resultater i den første fane.
+            FilStatus.Text = resultat.ToString();
         }
     }
 }
