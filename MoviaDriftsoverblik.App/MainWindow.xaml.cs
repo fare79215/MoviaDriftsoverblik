@@ -2,54 +2,68 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.IO;
+using System.Text;
 using System.Windows;
 using Microsoft.Win32;
 using MoviaDriftsoverblik.App.Models;
 using MoviaDriftsoverblik.App.Services;
 
 // NAMESPACE:
-// Samler vores WPF-klasser.
+// Fortæller, hvilket projekt vinduet tilhører.
 namespace MoviaDriftsoverblik.App
 {
     // KLASSE:
-    // Programmets hovedvindue.
+    // MainWindow er programmets hovedvindue.
     public partial class MainWindow : Window
     {
-        // KONSTRUKTØR:
-        // Indlæser vinduets design fra XAML.
+        // CONSTRUCTOR:
+        // Starter og indlæser brugergrænsefladen.
         public MainWindow()
         {
             InitializeComponent();
         }
 
-        // EVENTHANDLER:
-        // Kører, når medarbejderen klikker på CSV-knappen.
+        // METODE (EVENT HANDLER):
+        // Udføres, når medarbejderen klikker
+        // på knappen "Vælg CSV-fil".
         private void VaelgCsv_Click(
             object sender,
             RoutedEventArgs e)
         {
             // OBJEKT:
-            // Opretter en filvælger.
-            OpenFileDialog dialog = new OpenFileDialog();
+            // Opretter vinduet til valg af CSV-filer.
+            OpenFileDialog dialog = new OpenFileDialog
+            {
+                // EGENSKAB:
+                // Viser kun CSV-filer som standard.
+                Filter = "CSV-filer (*.csv)|*.csv",
 
-            // EGENSKAB:
-            // Overskrift på filvælgeren.
-            dialog.Title = "Vælg Visit Records CSV";
+                // EGENSKAB:
+                // Teksten øverst i filvælgeren.
+                Title = "Vælg en eller flere CSV-filer",
 
-            // EGENSKAB:
-            // Viser CSV-filer.
-            dialog.Filter = "CSV-filer (*.csv)|*.csv";
+                // EGENSKAB (BOOL):
+                // Tillader valg af flere filer samtidig.
+                Multiselect = true,
+
+                // EGENSKAB (BOOL):
+                // Kontrollér at filerne eksisterer.
+                CheckFileExists = true
+            };
 
             // BETINGELSE:
-            // Stopper, hvis medarbejderen annullerer.
+            // Stopper hvis medarbejderen trykker Annuller.
             if (dialog.ShowDialog() != true)
             {
                 return;
             }
 
+            // ARRAY:
+            // Indeholder alle valgte filplaceringer.
+            string[] valgteFiler = dialog.FileNames;
+
             // TRY/CATCH:
-            // Håndterer fejl ved CSV-behandlingen.
+            // Håndterer fejl under den samlede import.
             try
             {
                 // OBJEKT:
@@ -58,76 +72,121 @@ namespace MoviaDriftsoverblik.App
                     new CsvImportService();
 
                 // LISTE:
-                // Læser CSV-filen og modtager
-                // alle Success-registreringer som objekter.
-                List<Busbesoeg> busser =
-                    importService.LaesCsv(dialog.FileName);
+                // Her samles alle busbesøg fra filerne.
+                List<Busbesoeg> alleBusbesoeg =
+                    new List<Busbesoeg>();
 
-                // BEREGNING / LINQ:
-                // Tæller antallet af busbesøg.
-                int antalBusser = busser.Count;
-
-                // BEREGNING / LINQ:
-                // Lægger alle opholdsminutter sammen.
-                int samledeMinutter =
-                    busser.Sum(b => b.Opholdsminutter);
-
-                // BEREGNING / LINQ:
-                // Tæller beregnede udgangstider.
-                int beregnedeUdgangstider =
-                    busser.Count(
-                        b => b.ErUdgangstidBeregnet);
-
-                // VARIABEL:
-                // Henter filens navn uden mappestien.
-                string filnavn =
-                    Path.GetFileName(dialog.FileName);
-
-                // VARIABEL:
-                // Opretter en tekst med resultatet.
-                string resultat =
-                    $"Fil: {filnavn}\n" +
-                    $"Success: {antalBusser}\n" +
-                    $"Opholdsminutter: {samledeMinutter}\n" +
-                    $"Beregnet udgangstid: " +
-                    $"{beregnedeUdgangstider}\n\n";
-
-                // LINQ:
-                // Grupperer busbesøg efter driftsdato
-                // og sorterer datoerne kronologisk.
-                var dage = busser
-                    .GroupBy(b => b.Driftsdato)
-                    .OrderBy(g => g.Key);
-
-                // LØKKE:
-                // Viser busantal og minutter pr. driftsdag.
-                foreach (var dag in dage)
+                // LØKKE (FOREACH):
+                // Gennemgår hver valgt CSV-fil.
+                foreach (string filsti in valgteFiler)
                 {
-                    // BEREGNING:
-                    // Lægger minutterne sammen for dagen.
-                    int dagensMinutter =
-                        dag.Sum(b => b.Opholdsminutter);
+                    // METODEKALD:
+                    // Læser alle Success-registreringer
+                    // fra den aktuelle CSV-fil.
+                    List<Busbesoeg> busserFraFil =
+                        importService.LaesCsv(filsti);
 
-                    // TEKST:
-                    // Tilføjer dagens resultater.
-                    resultat +=
-                        $"{dag.Key:dd-MM-yyyy}: " +
-                        $"{dag.Count()} busser, " +
-                        $"{dagensMinutter} minutter\n";
+                    // METODE:
+                    // Tilføjer filens busbesøg til
+                    // den samlede liste.
+                    alleBusbesoeg.AddRange(busserFraFil);
                 }
 
-                // EGENSKAB:
-                // Viser resultatet i vores WPF-vindue.
-                FilStatus.Text = resultat;
+                // LINQ:
+                // Grupperer alle busbesøg efter
+                // driftsdato uanset hvilken fil,
+                // registreringen kommer fra.
+                var dage = alleBusbesoeg
+                    .GroupBy(b => b.Driftsdato)
+                    .OrderBy(g => g.Key)
+                    .ToList();
+
+                // BEREGNING:
+                // Beregner antallet af busbesøg.
+                int antalBusser = alleBusbesoeg.Count;
+
+                // LINQ:
+                // Beregner de samlede opholdsminutter.
+                int antalMinutter = alleBusbesoeg
+                    .Sum(b => b.Opholdsminutter);
+
+                // LINQ:
+                // Tæller hvor mange udgangstider
+                // programmet selv har beregnet.
+                int beregnedeUdgange = alleBusbesoeg
+                    .Count(b => b.ErUdgangstidBeregnet);
+
+                // OBJEKT:
+                // Opbygger teksten med importresultatet.
+                StringBuilder resultat = new StringBuilder();
+
+                // OUTPUT:
+                // Viser samlet statistik for importen.
+                resultat.AppendLine("CSV-IMPORT GENNEMFØRT");
+                resultat.AppendLine();
+
+                resultat.AppendLine(
+                    $"Antal CSV-filer: {valgteFiler.Length}");
+
+                resultat.AppendLine(
+                    $"Antal driftsdage: {dage.Count}");
+
+                resultat.AppendLine(
+                    $"Success-registreringer: {antalBusser}");
+
+                resultat.AppendLine(
+                    $"Opholdsminutter: {antalMinutter}");
+
+                resultat.AppendLine(
+                    $"Beregnede udgangstider: {beregnedeUdgange}");
+
+                resultat.AppendLine();
+                resultat.AppendLine("RESULTATER PR. DAG");
+
+                // LØKKE (FOREACH):
+                // Viser de første 8 driftsdatoer,
+                // så resultatet passer bedre i vinduet.
+                foreach (var dag in dage.Take(8))
+                {
+                    // LINQ:
+                    // Beregner dagens opholdsminutter.
+                    int dagensMinutter = dag
+                        .Sum(b => b.Opholdsminutter);
+
+                    // OUTPUT:
+                    // Viser dato, busser og minutter.
+                    resultat.AppendLine(
+                        $"{dag.Key:dd-MM-yyyy}: " +
+                        $"{dag.Count()} busser, " +
+                        $"{dagensMinutter} minutter");
+                }
+
+                // BETINGELSE:
+                // Viser hvor mange datoer der ikke
+                // er plads til i den korte oversigt.
+                if (dage.Count > 8)
+                {
+                    resultat.AppendLine(
+                        $"... og {dage.Count - 8} øvrige driftsdage.");
+                }
+
+                // OUTPUT:
+                // Viser resultatet i WPF-vinduet,
+                // først når ALLE filer er læst korrekt.
+                FilStatus.Text = resultat.ToString();
             }
             catch (Exception fejl)
             {
                 // FEJLHÅNDTERING:
-                // Ingen delvise resultater vises,
-                // hvis CSV-filen ikke kan behandles.
+                // Hvis én fil fejler, afvises hele
+                // den samlede import.
+                // Ingen resultater bliver gemt.
                 FilStatus.Text =
-                    "CSV-filen kunne ikke behandles.\n" +
-                    $"Fejl: {fejl.Message}";
+                    "CSV-IMPORT AFVIST" +
+                    Environment.NewLine +
+                    "En eller flere filer kunne ikke behandles." +
+                    Environment.NewLine +
+                    fejl.Message;
             }
         }
     }
