@@ -77,6 +77,18 @@ namespace MoviaDriftsoverblik.App.Services
             int minutterIndex =
                 FindKolonne(kolonner, "quantity");
 
+            // VALGFRI KOLONNE:
+            // De rigtige Visit Records har et unikt orderTransID.
+            // Nogle af vores ældre MSTest-CSV'er har kun fem kolonner.
+            // Derfor søger vi efter ID-kolonnen uden at kræve den.
+            // -1 betyder, at kolonnen ikke findes i testfilen.
+            int transaktionsIdIndex = Array.FindIndex(
+                kolonner,
+                navn => string.Equals(
+                    navn.Trim().TrimStart('\uFEFF'),
+                    "orderTransID",
+                    StringComparison.OrdinalIgnoreCase));
+
             // VARIABEL (INT):
             // Holder styr på rækkenummeret.
             int raekkeNummer = 1;
@@ -136,6 +148,23 @@ namespace MoviaDriftsoverblik.App.Services
                     StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
+                }
+
+                // STRING:
+                // Henter orderTransID, hvis CSV-filen har kolonnen.
+                // I gamle MSTest-filer uden ID bruges tom tekst.
+                string transaktionsId = transaktionsIdIndex >= 0
+                    ? felter[transaktionsIdIndex].Trim()
+                    : string.Empty;
+
+                // VALIDERING:
+                // Når CSV-filen har en ID-kolonne, skal hver
+                // Success-registrering også have et ID.
+                if (transaktionsIdIndex >= 0 &&
+                    string.IsNullOrWhiteSpace(transaktionsId))
+                {
+                    throw new FormatException(
+                        $"Transaktions-ID mangler i række {raekkeNummer}.");
                 }
 
                 // VARIABEL (STRING):
@@ -254,6 +283,11 @@ namespace MoviaDriftsoverblik.App.Services
                     // EGENSKAB:
                     // Gemmer kun den anonyme kode.
                     OperatoerKode = operatoerKode,
+
+                    // EGENSKAB:
+                    // ID'et bruges til at undgå dobbeltregistrering,
+                    // når en CSV-række findes i flere filer.
+                    TransaktionsId = transaktionsId,
 
                     // EGENSKAB:
                     // Gemmer bussens indgangstid.

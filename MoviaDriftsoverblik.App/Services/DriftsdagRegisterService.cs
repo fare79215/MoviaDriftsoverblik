@@ -1,158 +1,169 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using MoviaDriftsoverblik.App.Models;
 
 // NAMESPACE:
-// Samler de klasser, som håndterer programmets logik.
+// Samler programmets serviceklasser og forretningslogik.
 namespace MoviaDriftsoverblik.App.Services
 {
     // KLASSE:
-    // Holder styr på importerede busbesøg og driftsdatoer.
+    // Holder styr på de busbesøg, som er importeret i programmet.
     //
-    // Klassen har tre hovedopgaver:
-    // 1. Gemme busbesøg fra CSV-importen.
-    // 2. Forhindre dobbeltimport af en driftsdato.
-    // 3. Slette busbesøg fra en bestemt driftsdato.
+    // VIGTIGE REGLER:
+    // 1. Flere forskellige busbesøg må godt have samme driftsdato.
+    // 2. Samme transaktion (orderTransID) må kun tælles én gang.
+    // 3. Driftsdatoen er datoen i bussens Indgangstid.
+    // 4. En hel driftsdato kan slettes og efterfølgende genimporteres.
     public class DriftsdagRegisterService
     {
         // PRIVAT FELT:
-        // Listen indeholder alle importerede busbesøg.
-        //
-        // readonly betyder, at vi ikke kan udskifte
-        // selve listen med en anden liste.
-        // Vi kan stadig tilføje og slette elementer.
+        // Indeholder alle godkendte busbesøg i hukommelsen.
         private readonly List<Busbesoeg> _busbesoeg = new();
 
         // METODE:
-        // Importerer en samling busbesøg.
+        // Modtager busbesøg fra én eller flere CSV-filer.
         //
-        // Hvis en driftsdato allerede findes,
-        // afvises hele den nye import.
-        public void ImporterBusbesoeg(
-            IEnumerable<Busbesoeg> nyeBusbesoeg)
+        // Returnerer antallet af NYE registreringer, der blev tilføjet.
+        // Gentagne transaktions-ID'er bliver kun registreret én gang.
+        //
+        // Hvis samme ID findes med modstridende tider/minutter,
+        // afvises hele den nye import uden delvise ændringer.
+        public int ImporterBusbesoeg(IEnumerable<Busbesoeg> nyeBusbesoeg)
         {
-            // BETINGELSE:
-            // Kontrollerer at input ikke er null.
+            // VALIDERING:
+            // Der skal være en samling at importere fra.
             if (nyeBusbesoeg == null)
             {
-                throw new ArgumentNullException(
-                    nameof(nyeBusbesoeg));
+                throw new ArgumentNullException(nameof(nyeBusbesoeg));
             }
 
-            // LINQ:
-            // Omdanner de nye registreringer til en liste.
-            // Vi arbejder med en kopi af samlingen.
+            // LISTE:
+            // Læser input én gang og opbevarer resultatet i en liste.
             List<Busbesoeg> nyeListe = nyeBusbesoeg.ToList();
 
-            // BETINGELSE:
-            // Hvis der ikke er nogen busbesøg,
-            // er der intet at tilføje.
-            if (nyeListe.Count == 0)
+            // DICTIONARY:
+            // Slår allerede kendte transaktions-ID'er op hurtigt.
+            // Vi springer tomme ID'er over, fordi ældre MSTest-filer
+            // ikke indeholder kolonnen orderTransID.
+            Dictionary<string, Busbesoeg> kendteId = _busbesoeg
+                .Where(b => !string.IsNullOrWhiteSpace(b.TransaktionsId))
+                .ToDictionary(b => b.TransaktionsId, StringComparer.Ordinal);
+
+            // LISTE:
+            // Her samler vi de nye busbesøg, før nogen ændring gemmes.
+            // Dermed kan hele importen afvises, hvis en fejl opdages.
+            List<Busbesoeg> tilfoejelser = new();
+
+            // LØKKE:
+            // Kontrollerer alle indlæste busbesøg ét ad gangen.
+            foreach (Busbesoeg besoeg in nyeListe)
             {
-                return;
+                // VALIDERING:
+                // Et null-objekt må ikke importeres.
+                if (besoeg == null)
+                {
+                    throw new ArgumentException(
+                        "Importen indeholder et tomt busbesøg.",
+                        nameof(nyeBusbesoeg));
+                }
+
+                // BETINGELSE:
+                // De gamle test-CSV'er har ingen orderTransID-kolonne.
+                // Disse registreringer tillades fortsat, men har ikke
+                // sikker ID-baseret dubletbeskyttelse.
+                if (string.IsNullOrWhiteSpace(besoeg.TransaktionsId))
+                {
+                    tilfoejelser.Add(besoeg);
+                    continue;
+                }
+
+                // BETINGELSE:
+                // TryGetValue undersøger, om transaktionen allerede er
+                // fundet tidligere eller i denne samme masseimport.
+                if (kendteId.TryGetValue(
+                    besoeg.TransaktionsId,
+                    out Busbesoeg? eksisterende))
+                {
+                    // VALIDERING:
+                    // Det samme ID må ikke have forskellige vigtige data.
+                    // Operatørkode sammenlignes ikke, fordi CSV-importen
+                    // anonymiserer operatører separat i hver fil.
+                    if (!ErSammeTransaktion(eksisterende, besoeg))
+                    {
+                        throw new InvalidOperationException(
+                            "Samme transaktions-ID findes med " +
+                            "forskellige tidspunkter eller minutter. " +
+                            "Importen er afvist.");
+                    }
+
+                    // CONTINUE:
+                    // Spring dubletten over uden at tælle den igen.
+                    continue;
+                }
+
+                // DICTIONARY:
+                // Gemmer ID'et midlertidigt, så endnu en forekomst
+                // i samme import også kan opdages.
+                kendteId.Add(besoeg.TransaktionsId, besoeg);
+
+                // LISTE:
+                // Denne registrering er ny og skal tilføjes.
+                tilfoejelser.Add(besoeg);
             }
 
-            // LINQ:
-            // Finder alle driftsdatoer, som allerede
-            // findes i vores register.
-            //
-            // HashSet bruges til hurtigt at kontrollere,
-            // om en bestemt dato allerede eksisterer.
-            HashSet<DateTime> eksisterendeDatoer = new(
-                _busbesoeg.Select(b => b.Driftsdato.Date));
+            // LISTE:
+            // Først nu tilføjer vi alle godkendte nye registreringer.
+            // Hvis der opstod en fejl i løkken, nåede vi ikke hertil.
+            _busbesoeg.AddRange(tilfoejelser);
 
-            // LINQ:
-            // Finder de forskellige driftsdatoer
-            // i den nye import.
-            //
-            // Distinct fjerner gentagne datoer.
-            // Flere busbesøg på samme dato er tilladt.
-            var nyeDatoer = nyeListe
-                .Select(b => b.Driftsdato.Date)
-                .Distinct()
-                .ToList();
+            // RETURN:
+            // Antal reelt tilføjede registreringer (uden ID-dubletter).
+            return tilfoejelser.Count;
+        }
 
-            // LINQ:
-            // Undersøger om nogle af de nye datoer
-            // allerede findes i registret.
-            var dubletDatoer = nyeDatoer
-                .Where(d => eksisterendeDatoer.Contains(d))
-                .ToList();
-
-            // BETINGELSE:
-            // Hvis der findes mindst én dubletdato,
-            // afvises hele importen.
-            if (dubletDatoer.Count > 0)
-            {
-                // LINQ:
-                // Omdanner dubletdatoerne til tekst.
-                string datoTekst = string.Join(
-                    ", ",
-                    dubletDatoer.Select(
-                        d => d.ToString("dd-MM-yyyy")));
-
-                // EXCEPTION:
-                // Sender en fejlbesked til den kode,
-                // som har kaldt denne metode.
-                //
-                // Ingen nye busbesøg er tilføjet endnu.
-                throw new InvalidOperationException(
-                    "Følgende driftsdatoer er allerede " +
-                    "importeret: " + datoTekst);
-            }
-
-            // METODE:
-            // Tilføjer alle de nye busbesøg.
-            //
-            // Dette sker først, når alle datoer
-            // er blevet kontrolleret.
-            _busbesoeg.AddRange(nyeListe);
+        // PRIVAT HJÆLPEMETODE:
+        // Sammenligner oplysningerne for samme transaktions-ID.
+        // En fejl i én af værdierne kræver manuel afklaring.
+        private static bool ErSammeTransaktion(
+            Busbesoeg a,
+            Busbesoeg b)
+        {
+            return a.Indgangstid == b.Indgangstid &&
+                   a.Udgangstid == b.Udgangstid &&
+                   a.Opholdsminutter == b.Opholdsminutter;
         }
 
         // METODE:
-        // Returnerer alle importerede busbesøg.
+        // Returnerer en kopi af listen til WPF og andre services.
+        // Det beskytter selve listestrukturen mod direkte ændringer.
         public List<Busbesoeg> HentAlle()
         {
-            // ToList opretter en ny liste.
-            // Dermed kan anden kode ikke direkte
-            // tilføje eller fjerne elementer
-            // i vores private liste.
             return _busbesoeg.ToList();
         }
 
         // METODE:
-        // Kontrollerer om en driftsdato findes.
+        // Kontrollerer, om vi har mindst ét busbesøg med den dato.
+        // Datoen kommer fra bussens indgangstid.
         public bool ErDriftsdatoImporteret(DateTime dato)
         {
-            // LINQ:
-            // Any returnerer true, hvis mindst
-            // ét busbesøg har den ønskede dato.
-            //
-            // Date sikrer, at klokkeslættet
-            // ikke påvirker sammenligningen.
             return _busbesoeg.Any(
-                b => b.Driftsdato.Date == dato.Date);
+                b => b.Driftsdato == dato.Date);
         }
 
         // METODE:
-        // Sletter alle busbesøg på den valgte dato.
+        // Fjerner alle registreringer, hvis INDGANGSDATO
+        // svarer til den dato, medarbejderen har valgt.
         //
-        // Returnerer antallet af slettede registreringer.
+        // Dette sletter ikke nabodagens registreringer,
+        // selv om nogle busser forlader terminalen efter midnat.
+        // De fjernede transaktions-ID'er kan genimporteres.
         public int SletDriftsdato(DateTime dato)
         {
             // LIST-METODE:
-            // RemoveAll gennemgår hele listen
-            // og fjerner de registreringer,
-            // som matcher den valgte driftsdato.
-            int antalSlettede = _busbesoeg.RemoveAll(
-                b => b.Driftsdato.Date == dato.Date);
-
-            // RETURN:
-            // Fortæller hvor mange busbesøg
-            // der blev slettet fra registret.
-            return antalSlettede;
+            // RemoveAll returnerer antallet af slettede busbesøg.
+            return _busbesoeg.RemoveAll(
+                b => b.Driftsdato == dato.Date);
         }
     }
 }
