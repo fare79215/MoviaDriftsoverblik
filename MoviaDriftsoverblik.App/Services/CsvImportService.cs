@@ -2,66 +2,76 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Microsoft.VisualBasic.FileIO;
+using System.IO;
 using MoviaDriftsoverblik.App.Models;
 
 // NAMESPACE:
-// Fortæller, at klassen tilhører Services
-// i vores Movia Driftsoverblik-projekt.
+// Indeholder serviceklasserne i MTC Driftsoverblik.
 namespace MoviaDriftsoverblik.App.Services
 {
     // KLASSE:
-    // CsvImportService har ansvaret for at læse
-    // CSV-filer og omdanne dem til Busbesoeg-objekter.
+    // Læser CSV-filer fra Visit Records
+    // og omdanner gyldige registreringer
+    // til Busbesoeg-objekter.
     public class CsvImportService
     {
         // METODE:
-        // Modtager filens placering som en string.
-        // Returnerer en liste med alle Success-busbesøg.
+        // Modtager filstien til en CSV-fil.
+        //
+        // Returnerer alle Success-registreringer
+        // som en liste af Busbesoeg-objekter.
         public List<Busbesoeg> LaesCsv(string filsti)
         {
+            // VALIDERING:
+            // Kontrollerer at filstien er angivet.
+            if (string.IsNullOrWhiteSpace(filsti))
+            {
+                throw new ArgumentException(
+                    "Filstien må ikke være tom.",
+                    nameof(filsti));
+            }
+
             // LISTE:
-            // Her samler vi de behandlede busbesøg.
+            // Indeholder alle godkendte busbesøg.
             List<Busbesoeg> busbesoeg = new();
 
             // DICTIONARY:
-            // Giver operatører anonyme koder.
-            // De oprindelige navne gemmes ikke
-            // i vores Busbesoeg-objekter.
+            // Giver de oprindelige operatører
+            // anonyme koder inden for den enkelte fil.
             Dictionary<string, string> operatoerKoder = new();
 
-            // OBJEKT:
-            // Åbner CSV-filen.
-            // using lukker filen automatisk bagefter.
-            using TextFieldParser parser =
-                new TextFieldParser(filsti);
+            // STREAMREADER:
+            // Åbner CSV-filen og læser den som tekst.
+            //
+            // using sørger for, at filen lukkes,
+            // når vi er færdige med at læse den.
+            using StreamReader laeser = new StreamReader(filsti);
 
-            // EGENSKAB:
-            // CSV-filen er opdelt med skilletegn.
-            parser.TextFieldType = FieldType.Delimited;
+            // STRING:
+            // Læser CSV-filens første linje,
+            // som indeholder kolonnenavnene.
+            string? overskrift = laeser.ReadLine();
 
-            // METODE:
-            // Komma bruges som skilletegn.
-            parser.SetDelimiters(",");
-
-            // EGENSKAB:
-            // Tillader felter omsluttet af citationstegn.
-            parser.HasFieldsEnclosedInQuotes = true;
-
-            // ARRAY:
-            // Læser første række med kolonnenavnene.
-            string[]? kolonner = parser.ReadFields();
-
-            // BETINGELSE:
-            // Afviser en tom CSV-fil.
-            if (kolonner == null || kolonner.Length == 0)
+            // VALIDERING:
+            // En tom CSV-fil må ikke importeres.
+            if (string.IsNullOrWhiteSpace(overskrift))
             {
                 throw new FormatException(
                     "CSV-filen er tom.");
             }
 
+            // ARRAY:
+            // Opdeler overskriften ved komma.
+            //
+            // TrimStart fjerner en eventuel
+            // BOM-markering fra filens begyndelse.
+            string[] kolonner = overskrift
+                .TrimStart('\uFEFF')
+                .Split(',');
+
             // METODEKALD:
-            // Finder kolonnerne, vi skal bruge.
+            // Finder placeringen af de kolonner,
+            // vi skal bruge i CSV-filen.
             int statusIndex =
                 FindKolonne(kolonner, "sendstatus");
 
@@ -78,10 +88,14 @@ namespace MoviaDriftsoverblik.App.Services
                 FindKolonne(kolonner, "quantity");
 
             // VALGFRI KOLONNE:
-            // De rigtige Visit Records har et unikt orderTransID.
-            // Nogle af vores ældre MSTest-CSV'er har kun fem kolonner.
-            // Derfor søger vi efter ID-kolonnen uden at kræve den.
-            // -1 betyder, at kolonnen ikke findes i testfilen.
+            // Finder orderTransID, hvis den findes.
+            //
+            // De oprindelige Visit Records har et ID.
+            // Nogle af vores ældre MSTest-filer
+            // indeholder ikke denne kolonne.
+            //
+            // Derfor tillader vi også -1,
+            // som betyder at kolonnen ikke findes.
             int transaktionsIdIndex = Array.FindIndex(
                 kolonner,
                 navn => string.Equals(
@@ -89,59 +103,111 @@ namespace MoviaDriftsoverblik.App.Services
                     "orderTransID",
                     StringComparison.OrdinalIgnoreCase));
 
-            // VARIABEL (INT):
-            // Holder styr på rækkenummeret.
-            int raekkeNummer = 1;
+            // VARIABEL:
+            // Holder styr på det fysiske linjenummer
+            // i den originale CSV-fil.
+            int linjeNummer = 1;
 
-            // LØKKE (WHILE):
-            // Gennemgår alle registreringer i CSV-filen.
-            while (!parser.EndOfData)
+            // LØKKE:
+            // Fortsætter indtil hele filen er læst.
+            while (true)
             {
-                // TÆLLER:
-                // Går videre til næste rækkenummer.
-                raekkeNummer++;
-
-                // ARRAY:
-                // Læser én registrering fra CSV-filen.
-                string[]? felter = parser.ReadFields();
+                // STRING:
+                // Læser næste linje i CSV-filen.
+                string? raekkeTekst = laeser.ReadLine();
 
                 // BETINGELSE:
-                // Stopper, hvis rækken ikke kan læses.
-                if (felter == null)
+                // Stopper, når der ikke er flere linjer.
+                if (raekkeTekst == null)
                 {
-                    throw new FormatException(
-                        $"Kan ikke læse række {raekkeNummer}.");
+                    break;
                 }
 
+                // TÆLLER:
+                // Opdaterer linjenummeret.
+                linjeNummer++;
+
                 // BETINGELSE:
-                // Nogle registreringer i Visit Records
-                // er omsluttet af citationstegn.
-                // De kan derfor blive læst som ét felt.
-                if (felter.Length == 1)
+                // Springer helt tomme linjer over.
+                if (string.IsNullOrWhiteSpace(raekkeTekst))
+                {
+                    continue;
+                }
+
+                // VARIABEL:
+                // Gemmer hvor registreringen starter.
+                int startLinje = linjeNummer;
+
+                // SÆRLIG HÅNDTERING:
+                // Originale Visit Records kan indeholde
+                // linjeskift i et tekstfelt.
+                //
+                // Hvis der endnu ikke er nok kommaer
+                // til alle kolonnerne, fortsætter vi
+                // med at læse næste linje.
+                while (TaelKommaer(raekkeTekst) <
+                       kolonner.Length - 1)
                 {
                     // METODE:
-                    // Opdeler rækken ved komma.
-                    // Vi begrænser antallet af dele,
-                    // fordi det sidste CSV-felt kan
-                    // indeholde JSON med kommaer.
-                    felter = felter[0].Split(
-                        new[] { ',' },
-                        kolonner.Length,
-                        StringSplitOptions.None);
+                    // Læser den næste fysiske linje.
+                    string? naesteLinje = laeser.ReadLine();
+
+                    // VALIDERING:
+                    // Hvis filen slutter midt i en række,
+                    // stopper vi importen med en fejl.
+                    if (naesteLinje == null)
+                    {
+                        throw new FormatException(
+                            $"CSV-rækken fra linje " +
+                            $"{startLinje} er ufuldstændig.");
+                    }
+
+                    // TÆLLER:
+                    // Registrerer at vi har læst
+                    // endnu en fysisk linje.
+                    linjeNummer++;
+
+                    // STRING:
+                    // Samler tekstlinjerne til én
+                    // CSV-registrering.
+                    raekkeTekst +=
+                        Environment.NewLine + naesteLinje;
                 }
+
+                // ARRAY:
+                // Opdeler CSV-rækken ved komma.
+                //
+                // VIGTIGT:
+                // Vi begrænser opdelingen til
+                // det antal kolonner, der står
+                // i CSV-filens overskrift.
+                //
+                // Det sidste felt BCOPResponse
+                // indeholder JSON med kommaer.
+                //
+                // Ved at begrænse opdelingen
+                // bevarer vi hele JSON-teksten
+                // i det sidste felt.
+                string[] felter = raekkeTekst.Split(
+                    new[] { ',' },
+                    kolonner.Length,
+                    StringSplitOptions.None);
 
                 // VALIDERING:
                 // Rækken skal have det forventede
-                // antal kolonner.
+                // antal felter.
                 if (felter.Length != kolonner.Length)
                 {
                     throw new FormatException(
-                        $"Forkert CSV-format i række {raekkeNummer}.");
+                        $"Forkert CSV-format i række " +
+                        $"fra linje {startLinje}.");
                 }
 
-                // BETINGELSE (IF):
+                // BETINGELSE:
                 // Kun registreringer med status Success
                 // skal behandles som busbesøg.
+                //
+                // Andre statusværdier springes over.
                 if (!string.Equals(
                     felter[statusIndex].Trim(),
                     "Success",
@@ -151,35 +217,33 @@ namespace MoviaDriftsoverblik.App.Services
                 }
 
                 // STRING:
-                // Henter orderTransID, hvis CSV-filen har kolonnen.
-                // I gamle MSTest-filer uden ID bruges tom tekst.
-                string transaktionsId = transaktionsIdIndex >= 0
-                    ? felter[transaktionsIdIndex].Trim()
-                    : string.Empty;
+                // Henter det unikke transaktions-ID,
+                // hvis CSV-filen har denne kolonne.
+                string transaktionsId =
+                    transaktionsIdIndex >= 0
+                        ? felter[transaktionsIdIndex].Trim()
+                        : string.Empty;
 
                 // VALIDERING:
-                // Når CSV-filen har en ID-kolonne, skal hver
-                // Success-registrering også have et ID.
+                // Originale filer med orderTransID
+                // skal have et ID på hver Success-række.
                 if (transaktionsIdIndex >= 0 &&
                     string.IsNullOrWhiteSpace(transaktionsId))
                 {
                     throw new FormatException(
-                        $"Transaktions-ID mangler i række {raekkeNummer}.");
+                        $"Transaktions-ID mangler " +
+                        $"i række {startLinje}.");
                 }
 
-                // VARIABEL (STRING):
-                // Henter bussens indgangstid som tekst.
-                string indgangTekst =
-                    felter[indgangIndex].Trim();
+                // DATETIME:
+                // Henter bussens indgangstid.
+                DateTime indgang = LaesDato(
+                    felter[indgangIndex].Trim(),
+                    startLinje);
 
-                // METODEKALD:
-                // Omdanner teksten til DateTime.
-                DateTime indgang =
-                    LaesDato(indgangTekst, raekkeNummer);
-
-                // BETINGELSE:
-                // Forsøger at omdanne quantity
-                // til et helt tal.
+                // INT:
+                // Forsøger at læse opholdsminutter
+                // fra kolonnen quantity.
                 bool gyldigeMinutter = int.TryParse(
                     felter[minutterIndex].Trim(),
                     NumberStyles.Integer,
@@ -187,155 +251,187 @@ namespace MoviaDriftsoverblik.App.Services
                     out int minutter);
 
                 // VALIDERING:
-                // Hvis quantity er ugyldig, afvises
-                // hele importen frem for at udelade
-                // en Success-registrering.
+                // Opholdsminutter skal være et
+                // gyldigt, ikke-negativt helt tal.
                 if (!gyldigeMinutter || minutter < 0)
                 {
                     throw new FormatException(
-                        $"Ugyldige minutter i række {raekkeNummer}.");
+                        $"Ugyldige minutter " +
+                        $"i række {startLinje}.");
                 }
 
-                // VARIABEL (STRING):
-                // Henter udgangstiden som tekst.
+                // STRING:
+                // Henter den registrerede udgangstid.
                 string udgangTekst =
                     felter[udgangIndex].Trim();
 
-                // VARIABEL (DATETIME):
+                // DATETIME:
                 // Skal indeholde bussens udgangstid.
                 DateTime udgang;
 
-                // VARIABEL (BOOL):
-                // Angiver om udgangstiden er beregnet.
+                // BOOL:
+                // Fortæller om vi selv har beregnet
+                // den manglende udgangstid.
                 bool erBeregnet = false;
 
                 // BETINGELSE:
-                // Hvis udgangstidspunktet mangler,
-                // skal programmet selv beregne det.
+                // Hvis udgangstiden mangler,
+                // beregner vi den ud fra opholdstiden.
                 if (string.IsNullOrWhiteSpace(udgangTekst))
                 {
                     // BEREGNING:
-                    // Udgang = indgang + quantity minutter.
+                    // Udgang = Indgang + Opholdsminutter.
                     udgang = indgang.AddMinutes(minutter);
 
                     // BOOL:
-                    // Markerer udgangstiden som beregnet.
+                    // Markerer den beregnede udgangstid.
                     erBeregnet = true;
                 }
                 else
                 {
                     // METODEKALD:
-                    // Omdanner den registrerede
-                    // udgangstid til DateTime.
-                    udgang =
-                        LaesDato(udgangTekst, raekkeNummer);
+                    // Læser den faktiske udgangstid.
+                    udgang = LaesDato(
+                        udgangTekst,
+                        startLinje);
                 }
 
                 // VALIDERING:
-                // En bus må ikke have en udgangstid,
-                // som ligger før indgangstiden.
+                // Udgangstid må ikke ligge
+                // før indgangstid.
                 if (udgang < indgang)
                 {
                     throw new FormatException(
-                        $"Udgang før indgang i række {raekkeNummer}.");
+                        $"Udgang før indgang " +
+                        $"i række {startLinje}.");
                 }
 
-                // VARIABEL (STRING):
-                // Læser operatøren midlertidigt.
+                // STRING:
+                // Henter den oprindelige operatør.
                 string oprindeligOperatoer =
                     felter[operatoerIndex].Trim();
 
                 // VALIDERING:
-                // En Success skal kunne knyttes
-                // til en operatør.
+                // En Success-registrering
+                // skal have en operatør.
                 if (string.IsNullOrWhiteSpace(
                     oprindeligOperatoer))
                 {
                     throw new FormatException(
-                        $"Operatør mangler i række {raekkeNummer}.");
+                        $"Operatør mangler " +
+                        $"i række {startLinje}.");
                 }
 
-                // BETINGELSE:
-                // Undersøger om operatøren allerede
-                // har fået en anonym kode.
+                // DICTIONARY:
+                // Kontrollerer om operatøren
+                // allerede har fået en anonym kode.
                 if (!operatoerKoder.TryGetValue(
                     oprindeligOperatoer,
                     out string? operatoerKode))
                 {
                     // STRING:
-                    // Opretter en anonym operatørkode.
+                    // Opretter næste anonyme kode.
                     operatoerKode =
                         $"Operatør {operatoerKoder.Count + 1:00}";
 
                     // DICTIONARY:
-                    // Samme operatør får samme kode
-                    // inden for denne CSV-import.
+                    // Gemmer sammenhængen,
+                    // så samme operatør får samme kode
+                    // inden for denne fil.
                     operatoerKoder.Add(
                         oprindeligOperatoer,
                         operatoerKode);
                 }
 
                 // OBJEKT:
-                // Opretter et busbesøg ud fra
-                // de behandlede CSV-oplysninger.
+                // Opretter et busbesøg med de
+                // oplysninger vi har indlæst.
                 Busbesoeg besoeg = new Busbesoeg
                 {
-                    // EGENSKAB:
-                    // Gemmer kun den anonyme kode.
-                    OperatoerKode = operatoerKode,
-
-                    // EGENSKAB:
-                    // ID'et bruges til at undgå dobbeltregistrering,
-                    // når en CSV-række findes i flere filer.
+                    // PROPERTY:
+                    // Gemmer transaktions-ID'et.
                     TransaktionsId = transaktionsId,
 
-                    // EGENSKAB:
-                    // Gemmer bussens indgangstid.
+                    // PROPERTY:
+                    // Gemmer anonymiseret operatørkode.
+                    OperatoerKode = operatoerKode,
+
+                    // PROPERTY:
+                    // Gemmer faktiske indgangstid.
                     Indgangstid = indgang,
 
-                    // EGENSKAB:
-                    // Gemmer bussens udgangstid.
+                    // PROPERTY:
+                    // Gemmer faktisk eller beregnet udgang.
                     Udgangstid = udgang,
 
-                    // EGENSKAB:
-                    // Gemmer opholdsminutter fra quantity.
+                    // PROPERTY:
+                    // Gemmer opholdsminutter.
                     Opholdsminutter = minutter,
 
-                    // EGENSKAB:
-                    // Angiver om udgangstiden blev beregnet.
+                    // PROPERTY:
+                    // Viser om udgangen er beregnet.
                     ErUdgangstidBeregnet = erBeregnet
                 };
 
                 // LISTE:
-                // Tilføjer busbesøget til listen.
+                // Tilføjer busbesøget til resultatet.
                 busbesoeg.Add(besoeg);
             }
 
             // RETURN:
-            // Returnerer listen, når alle rækker
-            // er behandlet uden fejl.
+            // Returnerer alle godkendte busbesøg.
             return busbesoeg;
         }
 
-        // HJÆLPEMETODE:
-        // Finder en kolonne ud fra kolonnens navn.
-        private int FindKolonne(
+        // PRIVAT HJÆLPEMETODE:
+        // Tæller antal kommaer i en tekst.
+        //
+        // Bruges til at finde ud af,
+        // om en CSV-registrering fortsætter
+        // på næste fysiske linje.
+        private static int TaelKommaer(string tekst)
+        {
+            // TÆLLER:
+            // Starter på 0 kommaer.
+            int antal = 0;
+
+            // FOREACH:
+            // Gennemgår alle tegn i teksten.
+            foreach (char tegn in tekst)
+            {
+                // BETINGELSE:
+                // Hvis tegnet er et komma,
+                // tæller vi én op.
+                if (tegn == ',')
+                {
+                    antal++;
+                }
+            }
+
+            // RETURN:
+            // Returnerer det samlede antal kommaer.
+            return antal;
+        }
+
+        // PRIVAT HJÆLPEMETODE:
+        // Finder en kolonne ud fra dens navn.
+        private static int FindKolonne(
             string[] kolonner,
             string navn)
         {
-            // LØKKE (FOR):
-            // Gennemgår kolonnerne én efter én.
+            // FOR-LØKKE:
+            // Gennemgår alle kolonner.
             for (int i = 0; i < kolonner.Length; i++)
             {
-                // VARIABEL:
-                // Fjerner mellemrum og eventuel
-                // BOM-markering fra kolonnenavnet.
+                // STRING:
+                // Fjerner mellemrum og BOM.
                 string kolonneNavn = kolonner[i]
                     .Trim()
                     .TrimStart('\uFEFF');
 
                 // BETINGELSE:
-                // Sammenligner kolonnenavnene.
+                // Sammenligner kolonnenavnet
+                // uden forskel på store/små bogstaver.
                 if (string.Equals(
                     kolonneNavn,
                     navn,
@@ -348,19 +444,20 @@ namespace MoviaDriftsoverblik.App.Services
             }
 
             // EXCEPTION:
-            // Stopper importen, hvis kolonnen mangler.
+            // Stopper importen ved manglende kolonne.
             throw new FormatException(
                 $"CSV-filen mangler kolonnen {navn}.");
         }
 
-        // HJÆLPEMETODE:
-        // Omdanner tekst til en dato med klokkeslæt.
-        private DateTime LaesDato(
+        // PRIVAT HJÆLPEMETODE:
+        // Omdanner dato og klokkeslæt fra tekst.
+        private static DateTime LaesDato(
             string tekst,
             int raekkeNummer)
         {
             // ARRAY:
-            // De datoformater CSV-importen accepterer.
+            // Indeholder de datoformater,
+            // vores Visit Records accepterer.
             string[] formater =
             {
                 "yyyy-MM-dd HH:mm",
@@ -368,7 +465,8 @@ namespace MoviaDriftsoverblik.App.Services
             };
 
             // BETINGELSE:
-            // Forsøger at konvertere teksten til DateTime.
+            // Forsøger at konvertere teksten
+            // til et DateTime-objekt.
             if (DateTime.TryParseExact(
                 tekst,
                 formater,
@@ -382,9 +480,10 @@ namespace MoviaDriftsoverblik.App.Services
             }
 
             // EXCEPTION:
-            // Stopper importen, hvis datoen er ugyldig.
+            // Stopper importen ved ugyldig dato.
             throw new FormatException(
-                $"Ugyldig dato eller tid i række {raekkeNummer}.");
+                $"Ugyldig dato eller tid " +
+                $"i række {raekkeNummer}.");
         }
     }
 }

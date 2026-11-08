@@ -4,7 +4,7 @@ using System.Text;
 
 namespace MoviaDriftsoverblik.Tests
 {
-    internal class Class1
+    internal class CsvKildearkivServiceTests
     {
     }
 }
