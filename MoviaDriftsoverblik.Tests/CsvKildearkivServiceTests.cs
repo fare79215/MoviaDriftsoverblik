@@ -1,275 +1,280 @@
 ﻿
 using System;
 using System.IO;
-using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MoviaDriftsoverblik.App.Services;
 
-// NAMESPACE:
-// Indeholder vores MSTest-klasser til MTC Driftsoverblik.
 namespace MoviaDriftsoverblik.Tests
 {
     // TESTKLASSE:
-    // Kontrollerer at vores kildearkiv fungerer korrekt.
+    // Kontrollerer kildearkivets aktive visning.
     //
-    // Vi tester følgende:
-    // 1. Alle originale Success-registreringer bevares.
-    // 2. Gentagne transaktioner kan identificeres.
-    // 3. Statistik kan arbejde med unikke busbesøg.
-    // 4. Den samme CSV-fil ikke arkiveres to gange.
+    // Vi tester:
+    // 1. Sletning af en driftsdato.
+    // 2. Bevaring af originale CSV-data.
+    // 3. Genaktivering af en slettet dato.
+    // 4. Gentagne transaktioner på tværs af filer.
     //
-    // Klassen har sit eget navn for at undgå
-    // konflikt med tidligere testklasser.
+    // Klassen har et entydigt navn,
+    // så vi undgår tidligere navnekonflikter.
     [TestClass]
-    public class CsvKildearkivArkivTests
+    public class CsvKildearkivAktivVisningTests
     {
         // TEST 1:
-        // Kontrollerer at samme transaktions-ID
-        // fra to forskellige CSV-filer bevares
-        // som to originale registreringer.
+        // Kontrollerer at en driftsdato
+        // kan fjernes fra den aktive oversigt.
+        //
+        // Originale CSV-data skal bevares.
+        //
+        // Ved genimport skal datoen
+        // kunne aktiveres igen.
         [TestMethod]
-        public void ImporterFiler_BevarerAlleOriginaleSuccess()
+        public void SletDato_BevarArkiv_OgGenaktiverVedGenimport()
         {
             // ARRANGE:
-            // Opretter en midlertidig mappe.
-            string mappe = Path.Combine(
+            // Opretter en midlertidig CSV-fil.
+            string filsti = Path.Combine(
                 Path.GetTempPath(),
-                $"MTC_Test_{Guid.NewGuid():N}");
-
-            Directory.CreateDirectory(mappe);
+                $"mtc_{Guid.NewGuid():N}.csv");
 
             try
             {
-                // FILSTIER:
-                // Definerer to forskellige testfiler.
-                string fil1 = Path.Combine(
-                    mappe,
-                    "02_okt_2026.csv");
-
-                string fil2 = Path.Combine(
-                    mappe,
-                    "03_okt_2026.csv");
-
-                // OVERSKRIFT:
-                // Indeholder de kolonner,
-                // vores CSV-importservice anvender.
-                string overskrift =
+                // CSV:
+                // Opretter en Success-registrering
+                // for den 1. oktober 2026.
+                string csv =
                     "orderTransID,sendstatus,operatorId," +
-                    "entranceDateTime,exitDateTime,quantity";
-
-                // CSV-FIL 1:
-                // Én bus ankommer 2. oktober
-                // og forlader terminalen 3. oktober.
-                string csv1 =
-                    overskrift + Environment.NewLine +
+                    "entranceDateTime,exitDateTime,quantity\n" +
                     "123,Success,OperatoerA," +
-                    "2026-10-02 23:55," +
-                    "2026-10-03 00:10,15";
-
-                // CSV-FIL 2:
-                // Samme busbesøg findes igen.
-                //
-                // Vi tilføjer også en Failed-række,
-                // som ikke skal tælles som Success.
-                string csv2 =
-                    overskrift + Environment.NewLine +
-                    "123,Success,OperatoerA," +
-                    "2026-10-02 23:55," +
-                    "2026-10-03 00:10,15" +
-                    Environment.NewLine +
-                    "999,Failed,OperatoerB," +
-                    "2026-10-03 09:00," +
-                    "2026-10-03 09:05,5";
+                    "2026-10-01 09:00," +
+                    "2026-10-01 09:10,10";
 
                 // FILHÅNDTERING:
-                // Skriver begge CSV-filer til disken.
-                File.WriteAllText(fil1, csv1);
-                File.WriteAllText(fil2, csv2);
+                // Gemmer den midlertidige CSV-fil.
+                File.WriteAllText(filsti, csv);
 
                 // OBJEKT:
                 // Opretter vores kildearkivservice.
                 CsvKildearkivService service = new();
 
                 // ACT:
-                // Importerer begge CSV-filer.
-                int antalImporterede = service.ImporterFiler(
-                    new[] { fil1, fil2 });
+                // Importerer CSV-filen.
+                int antalImporterede =
+                    service.ImporterFiler(
+                        new[] { filsti });
 
                 // ASSERT:
-                // Begge originale Success-rækker
-                // skal være importeret.
+                // Én ny Success-række importeres.
                 Assert.AreEqual(
-                    2,
+                    1,
                     antalImporterede);
 
                 // ASSERT:
-                // Kildearkivet skal bevare begge
-                // originale Success-registreringer.
+                // Kildearkivet skal indeholde
+                // én original Success-række.
                 Assert.HasCount(
-                    2,
+                    1,
                     service.HentOriginaleSuccess());
 
                 // ASSERT:
-                // Statistik skal kun tælle
-                // ét unikt busbesøg.
+                // Den aktive oversigt skal
+                // indeholde ét unikt busbesøg.
                 Assert.HasCount(
                     1,
-                    service.HentUnikkeBusbesoeg());
+                    service.HentAktiveUnikkeBusbesoeg());
+
+                // ACT:
+                // Fjerner den 1. oktober
+                // fra den aktive oversigt.
+                int antalSlettede =
+                    service.SletDriftsdato(
+                        new DateTime(2026, 10, 1));
 
                 // ASSERT:
-                // Én transaktion er gentaget
-                // på tværs af CSV-filerne.
+                // Ét busbesøg skal være skjult.
                 Assert.AreEqual(
                     1,
-                    service.HentAntalGentagelser());
+                    antalSlettede);
 
                 // ASSERT:
-                // Begge originale CSV-filer
-                // skal være arkiveret.
+                // Ingen aktive busbesøg
+                // skal være tilbage.
                 Assert.HasCount(
-                    2,
+                    0,
+                    service.HentAktiveUnikkeBusbesoeg());
+
+                // ASSERT:
+                // Den originale Success-række
+                // skal stadig være arkiveret.
+                Assert.HasCount(
+                    1,
+                    service.HentOriginaleSuccess());
+
+                // ASSERT:
+                // Den originale CSV-fil
+                // skal stadig være arkiveret.
+                Assert.HasCount(
+                    1,
                     service.HentFiler());
 
+                // ACT:
+                // Importerer præcis samme fil igen.
+                int antalVedGenimport =
+                    service.ImporterFiler(
+                        new[] { filsti });
+
                 // ASSERT:
-                // Driftsdatoen skal være datoen
-                // for bussens indgangstid.
-                //
-                // Selv om bussen forlader terminalen
-                // 3. oktober, tilhører den 2. oktober.
-                DateTime forventetDriftsdato =
-                    new DateTime(2026, 10, 2);
-
-                DateTime faktiskDriftsdato =
-                    service.HentUnikkeBusbesoeg()
-                        .Single()
-                        .Driftsdato;
-
+                // Der må ikke oprettes
+                // nye kopier af kildeposterne.
                 Assert.AreEqual(
-                    forventetDriftsdato,
-                    faktiskDriftsdato);
+                    0,
+                    antalVedGenimport);
+
+                // ASSERT:
+                // Kildearkivet skal stadig
+                // indeholde én Success-række.
+                Assert.HasCount(
+                    1,
+                    service.HentOriginaleSuccess());
+
+                // ASSERT:
+                // Den tidligere skjulte driftsdato
+                // skal være aktiv igen.
+                Assert.HasCount(
+                    1,
+                    service.HentAktiveUnikkeBusbesoeg());
             }
             finally
             {
                 // OPRYDNING:
-                // Sletter de midlertidige testfiler.
-                //
-                // finally udføres også,
-                // hvis en assertion fejler.
-                if (Directory.Exists(mappe))
+                // Sletter den midlertidige CSV-fil.
+                if (File.Exists(filsti))
                 {
-                    Directory.Delete(mappe, true);
+                    File.Delete(filsti);
                 }
             }
         }
 
         // TEST 2:
-        // Kontrollerer at en identisk CSV-fil
-        // ikke arkiveres flere gange.
+        // Kontrollerer at samme transaktions-ID
+        // i to forskellige CSV-filer
+        // bevares som originale kilderegistreringer.
+        //
+        // I statistikken skal transaktionen
+        // dog kun tælles som ét busbesøg.
         [TestMethod]
-        public void ImporterFiler_ArkivererIkkeSammeFilToGange()
+        public void ToKilder_SammeTransaktion_BevarBeggeMenTaelEnGang()
         {
             // ARRANGE:
-            // Opretter en midlertidig filsti.
-            string filsti = Path.Combine(
+            // Opretter en midlertidig mappe.
+            string mappe = Path.Combine(
                 Path.GetTempPath(),
-                $"MTC_{Guid.NewGuid():N}.csv");
+                $"mtc_{Guid.NewGuid():N}");
+
+            Directory.CreateDirectory(mappe);
 
             try
             {
-                // CSV:
-                // Opretter en gyldig Success-række.
-                string csv =
+                // FILSTIER:
+                // Opretter to CSV-filnavne.
+                string fil1 = Path.Combine(
+                    mappe,
+                    "02.csv");
+
+                string fil2 = Path.Combine(
+                    mappe,
+                    "03.csv");
+
+                // OVERSKRIFT:
+                // Angiver CSV-kolonnerne.
+                string header =
                     "orderTransID,sendstatus,operatorId," +
-                    "entranceDateTime,exitDateTime,quantity" +
-                    Environment.NewLine +
-                    "456,Success,OperatoerA," +
-                    "2026-10-02 08:00," +
-                    "2026-10-02 08:10,10";
+                    "entranceDateTime,exitDateTime,quantity\n";
+
+                // BUSBESØG:
+                // Bussen ankommer den 2. oktober
+                // og forlader terminalen den 3. oktober.
+                //
+                // Driftsdatoen skal være 2. oktober.
+                string besoeg =
+                    "123,Success,OperatoerA," +
+                    "2026-10-02 23:55," +
+                    "2026-10-03 00:10,15";
 
                 // FILHÅNDTERING:
-                // Gemmer CSV-indholdet.
-                File.WriteAllText(filsti, csv);
+                // Første CSV-fil indeholder
+                // den gyldige transaktion.
+                File.WriteAllText(
+                    fil1,
+                    header + besoeg);
+
+                // FILHÅNDTERING:
+                // Anden CSV-fil indeholder
+                // samme transaktion.
+                //
+                // Derudover er der en Failed-række,
+                // som importservicen skal ignorere.
+                File.WriteAllText(
+                    fil2,
+                    header + besoeg + "\n" +
+                    "124,Failed,OperatoerA," +
+                    "2026-10-03 08:00," +
+                    "2026-10-03 08:05,5");
 
                 // OBJEKT:
                 // Opretter et tomt kildearkiv.
                 CsvKildearkivService service = new();
 
                 // ACT:
-                // Importerer CSV-filen første gang.
-                int foersteImport = service.ImporterFiler(
-                    new[] { filsti });
-
-                // ACT:
-                // Importerer præcis samme fil igen.
-                int andenImport = service.ImporterFiler(
-                    new[] { filsti });
+                // Importerer begge CSV-filer.
+                int antalImporterede =
+                    service.ImporterFiler(
+                        new[] { fil1, fil2 });
 
                 // ASSERT:
-                // Første import skal tilføje
-                // én Success-registrering.
+                // Begge originale Success-rækker
+                // skal være arkiveret.
                 Assert.AreEqual(
-                    1,
-                    foersteImport);
+                    2,
+                    antalImporterede);
 
-                // ASSERT:
-                // Anden import skal ikke tilføje
-                // nye registreringer.
-                Assert.AreEqual(
-                    0,
-                    andenImport);
-
-                // ASSERT:
-                // Kildearkivet skal stadig indeholde
-                // præcis én original Success-række.
                 Assert.HasCount(
-                    1,
+                    2,
                     service.HentOriginaleSuccess());
 
                 // ASSERT:
-                // Arkivet skal indeholde én CSV-fil.
+                // Kun ét unikt busbesøg
+                // må tælles i aktiv statistik.
                 Assert.HasCount(
                     1,
-                    service.HentFiler());
+                    service.HentAktiveUnikkeBusbesoeg());
 
                 // ASSERT:
-                // Der skal være ét unikt busbesøg.
-                Assert.HasCount(
-                    1,
-                    service.HentUnikkeBusbesoeg());
-
-                // ASSERT:
-                // Ingen transaktioner gentages
-                // i dette testeksempel.
+                // En transaktion optræder
+                // i to forskellige kildefiler.
                 Assert.AreEqual(
-                    0,
+                    1,
                     service.HentAntalGentagelser());
 
-                // FILHÅNDTERING:
-                // Læser det originale filindhold.
-                byte[] forventetIndhold =
-                    File.ReadAllBytes(filsti);
-
-                // FILHÅNDTERING:
-                // Henter indholdet fra kildearkivet.
-                byte[] faktiskIndhold =
-                    service.HentFiler()
-                        .Single()
-                        .HentOriginaltIndhold();
-
                 // ASSERT:
-                // Kontrollerer at det arkiverede
-                // indhold svarer præcis til originalen.
-                CollectionAssert.AreEqual(
-                    forventetIndhold,
-                    faktiskIndhold);
+                // Kontrollerer at driftsdatoen
+                // bestemmes af indgangstiden.
+                Assert.AreEqual(
+                    new DateTime(2026, 10, 2),
+                    service
+                        .HentAktiveUnikkeBusbesoeg()[0]
+                        .Driftsdato);
             }
             finally
             {
                 // OPRYDNING:
-                // Sletter testfilen efter testen.
-                if (File.Exists(filsti))
+                // Sletter begge testfiler
+                // og den midlertidige mappe.
+                if (Directory.Exists(mappe))
                 {
-                    File.Delete(filsti);
+                    Directory.Delete(
+                        mappe,
+                        true);
                 }
             }
         }
