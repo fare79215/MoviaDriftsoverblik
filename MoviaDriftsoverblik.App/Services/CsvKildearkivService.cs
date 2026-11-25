@@ -23,7 +23,8 @@ namespace MoviaDriftsoverblik.App.Services
     //
     // Alt ligger foreløbig i hukommelsen.
     // Permanent lagring kommer senere med SQL.
-    public class CsvKildearkivService
+
+    public partial class CsvKildearkivService
     {
         // DICTIONARY:
         // Gemmer hver CSV-fil én gang.
