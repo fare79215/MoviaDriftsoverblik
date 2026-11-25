@@ -49,6 +49,15 @@
                     FontSize="16"
                     HorizontalAlignment="Left"
                     Click="VaelgCsv_Click"/>
+
+            <!-- Manuel SQL-arkivering af de importerede filer. -->
+            <Button Content="Gem i SQL Server"
+                    Width="240"
+                    Height="50"
+                    FontSize="16"
+                    Margin="0,10,0,0"
+                    HorizontalAlignment="Left"
+                    Click="GemTilSql_Click"/>
         </StackPanel>
 
         <!-- DATOVALG:
@@ -73,7 +82,7 @@
                           SelectionChanged="DriftsdatoValg_SelectionChanged"
                           Margin="0,0,15,0"/>
 
-                <!-- NY KNAP:
+                <!-- KNAP:
                      Åbner fanen med individuelle busbesøg. -->
                 <Button Content="Vis busbesøg"
                         Width="170"
