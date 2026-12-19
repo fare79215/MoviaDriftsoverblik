@@ -21,212 +21,324 @@
                    FontSize="28" FontWeight="Bold"
                    Margin="0,0,0,22"/>
 
-        <!-- CSV-import og manuel SQL-arkivering -->
+        <!-- Import og lagring af CSV-filer -->
         <StackPanel Grid.Row="1" Margin="0,0,0,18">
             <TextBlock Text="Importér Visit Records"
                        FontSize="20" Margin="0,0,0,10"/>
+
             <StackPanel Orientation="Horizontal">
+
                 <Button Content="Vælg CSV-filer"
                         Width="185" Height="42"
                         Click="VaelgCsv_Click"
                         Margin="0,0,12,0"/>
-                <Button Content="Gem i SQL Server"
+
+                <Button Content="Gem"
                         Width="185" Height="42"
                         Click="GemTilSql_Click"/>
+
             </StackPanel>
         </StackPanel>
 
-        <!-- Datoer og detaljer -->
+        <!-- Administration af driftsdatoer -->
         <StackPanel Grid.Row="2" Margin="0,0,0,14">
+
             <TextBlock Text="Administrér driftsdatoer"
                        FontSize="20" Margin="0,0,0,10"/>
+
             <StackPanel Orientation="Horizontal">
+
                 <ComboBox x:Name="DriftsdatoValg"
                           Width="195" Height="40"
                           ItemStringFormat="{}{0:dd-MM-yyyy}"
                           SelectionChanged="DriftsdatoValg_SelectionChanged"
                           Margin="0,0,12,0"/>
+
                 <Button Content="Vis busbesøg"
                         Width="150" Height="40"
                         Click="VisBusbesoeg_Click"
                         Margin="0,0,12,0"/>
+
                 <Button Content="Slet valgt dato"
                         Width="150" Height="40"
                         Click="SletDriftsdato_Click"/>
+
             </StackPanel>
         </StackPanel>
 
-        <!-- Import-, SQL- og sletningsstatus -->
-        <TextBlock x:Name="ImportStatus" Grid.Row="3"
+        <!-- Statusmeddelelser -->
+        <TextBlock x:Name="ImportStatus"
+                   Grid.Row="3"
                    Text="Ingen CSV-filer importeret endnu."
                    TextWrapping="Wrap" FontWeight="SemiBold"
                    Margin="0,0,0,14"/>
 
-        <!-- Fire faner -->
+        <!-- Programmets faner -->
         <TabControl Grid.Row="4" x:Name="ResultatFaner">
 
-            <!-- Fane 1: Samlet drift og kort økonomioversigt -->
+            <!-- Samlet oversigt -->
             <TabItem Header="Samlet oversigt">
+
                 <ScrollViewer Padding="12"
                               VerticalScrollBarVisibility="Auto">
+
                     <StackPanel>
+
                         <TextBlock x:Name="FilStatus"
                                    FontSize="17" TextWrapping="Wrap"
                                    Margin="0,0,0,18"/>
+
                         <Border Background="#F1F5F9"
-                                BorderBrush="#CBD5E1" BorderThickness="1"
-                                CornerRadius="6" Padding="14">
+                                BorderBrush="#CBD5E1"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="14">
+
                             <StackPanel>
+
                                 <TextBlock Text="ØKONOMI 2026 – BEREGNET OMSÆTNING"
-                                           FontWeight="Bold" FontSize="17"
+                                           FontWeight="Bold"
+                                           FontSize="17"
                                            Margin="0,0,0,9"/>
+
                                 <TextBlock x:Name="OekonomiKortOversigt"
                                            Text="Ingen aktive busbesøg."
-                                           FontSize="16" TextWrapping="Wrap"/>
+                                           FontSize="16"
+                                           TextWrapping="Wrap"/>
+
                                 <TextBlock Text="Takst: 80 kr. pr. bus + 4 kr. pr. opholdsminut."
                                            Foreground="#475569"
                                            Margin="0,10,0,0"/>
+
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Fane 2: Enkeltregistreringer -->
-            <TabItem x:Name="DetaljerTab" Header="Busbesøg pr. dato">
+            <!-- Busbesøg pr. dato -->
+            <TabItem x:Name="DetaljerTab"
+                     Header="Busbesøg pr. dato">
+
                 <Grid Margin="10">
+
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="DetaljerStatus" Grid.Row="0"
-                               FontSize="16" FontWeight="SemiBold"
-                               TextWrapping="Wrap" Margin="0,0,0,12"/>
-                    <DataGrid x:Name="BusbesoegTabel" Grid.Row="1"
-                              AutoGenerateColumns="False" IsReadOnly="True"
-                              CanUserAddRows="False" CanUserDeleteRows="False"
+
+                    <TextBlock x:Name="DetaljerStatus"
+                               Grid.Row="0"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12"/>
+
+                    <DataGrid x:Name="BusbesoegTabel"
+                              Grid.Row="1"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
                               EnableRowVirtualization="True"
                               GridLinesVisibility="Horizontal">
+
                         <DataGrid.Columns>
+
                             <DataGridTextColumn Header="Operatør"
                                                 Binding="{Binding OperatoerKode}"
                                                 Width="*"/>
+
                             <DataGridTextColumn Header="Indgangstid"
                                                 Binding="{Binding Indgangstid, StringFormat='{}{0:dd-MM-yyyy HH:mm}'}"
                                                 Width="175"/>
+
                             <DataGridTextColumn Header="Udgangstid"
                                                 Binding="{Binding Udgangstid, StringFormat='{}{0:dd-MM-yyyy HH:mm}'}"
                                                 Width="175"/>
+
                             <DataGridTextColumn Header="Minutter"
                                                 Binding="{Binding Opholdsminutter}"
                                                 Width="100"/>
+
                             <DataGridCheckBoxColumn Header="Beregnet udgang"
                                                     Binding="{Binding ErUdgangstidBeregnet}"
                                                     Width="135"/>
+
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
             </TabItem>
 
-            <!-- Fane 3: Kurver som i de eksisterende driftsrapporter -->
+            <!-- Grafer -->
             <TabItem Header="Grafer">
+
                 <Grid Margin="12">
+
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock x:Name="GrafStatus" Grid.Row="0"
-                               FontWeight="SemiBold" FontSize="15"
-                               TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="GrafStatus"
+                               Grid.Row="0"
+                               FontWeight="SemiBold"
+                               FontSize="15"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12"/>
 
                     <ScrollViewer Grid.Row="1"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
+
                         <StackPanel>
+
+                            <!-- Graf over busanløb -->
                             <TextBlock Text="Busanløb – enkeltdage og 7 dages gennemsnit"
-                                       FontSize="19" FontWeight="Bold"
+                                       FontSize="19"
+                                       FontWeight="Bold"
                                        Margin="0,8,0,8"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
-                                <Rectangle Width="22" Height="3" Fill="#E8AF00"
-                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Busser pr. dag" Margin="0,0,20,0"/>
-                                <Rectangle Width="22" Height="3" Fill="#1E854B"
-                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
+
+                            <StackPanel Orientation="Horizontal"
+                                        Margin="0,0,0,7">
+
+                                <Rectangle Width="22"
+                                           Height="3"
+                                           Fill="#E8AF00"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center"/>
+
+                                <TextBlock Text="Busser pr. dag"
+                                           Margin="0,0,20,0"/>
+
+                                <Rectangle Width="22"
+                                           Height="3"
+                                           Fill="#1E854B"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center"/>
+
                                 <TextBlock Text="7 dages snit"/>
+
                             </StackPanel>
+
                             <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                           VerticalScrollBarVisibility="Disabled">
+
                                 <Canvas x:Name="BesoegKurve"
-                                        Width="980" Height="245"
+                                        Width="980"
+                                        Height="245"
                                         Background="White"/>
+
                             </ScrollViewer>
 
+                            <!-- Graf over opholdsminutter -->
                             <TextBlock Text="Minutter pr. bus – enkeltdage og 7 dages gennemsnit"
-                                       FontSize="19" FontWeight="Bold"
+                                       FontSize="19"
+                                       FontWeight="Bold"
                                        Margin="0,28,0,8"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
-                                <Rectangle Width="22" Height="3" Fill="#E8AF00"
-                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Minutter pr. bus" Margin="0,0,20,0"/>
-                                <Rectangle Width="22" Height="3" Fill="#234B6E"
-                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
+
+                            <StackPanel Orientation="Horizontal"
+                                        Margin="0,0,0,7">
+
+                                <Rectangle Width="22"
+                                           Height="3"
+                                           Fill="#E8AF00"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center"/>
+
+                                <TextBlock Text="Minutter pr. bus"
+                                           Margin="0,0,20,0"/>
+
+                                <Rectangle Width="22"
+                                           Height="3"
+                                           Fill="#234B6E"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center"/>
+
                                 <TextBlock Text="7 dages snit"/>
+
                             </StackPanel>
+
                             <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                           VerticalScrollBarVisibility="Disabled">
+
                                 <Canvas x:Name="MinutterKurve"
-                                        Width="980" Height="245"
+                                        Width="980"
+                                        Height="245"
                                         Background="White"/>
+
                             </ScrollViewer>
+
                             <TextBlock Margin="0,12,0,12"
-                                       Foreground="#475569" TextWrapping="Wrap"
+                                       Foreground="#475569"
+                                       TextWrapping="Wrap"
                                        Text="7 dages snit bruger den aktuelle dato og de seks foregående kalenderdage. Kun datoer med aktive registreringer tæller med. Minutter pr. bus er vægtet efter antal busbesøg."/>
+
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
             </TabItem>
 
-            <!-- Fane 4: Minutter, indkørsel og omsætning pr. dato -->
+            <!-- Økonomioversigt -->
             <TabItem Header="Økonomi">
+
                 <Grid Margin="12">
+
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="OekonomiStatus" Grid.Row="0"
-                               FontSize="16" FontWeight="SemiBold"
-                               TextWrapping="Wrap" Margin="0,0,0,12"/>
-                    <DataGrid x:Name="OekonomiTabel" Grid.Row="1"
-                              AutoGenerateColumns="False" IsReadOnly="True"
-                              CanUserAddRows="False" CanUserDeleteRows="False"
+
+                    <TextBlock x:Name="OekonomiStatus"
+                               Grid.Row="0"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12"/>
+
+                    <DataGrid x:Name="OekonomiTabel"
+                              Grid.Row="1"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
                               EnableRowVirtualization="True">
+
                         <DataGrid.Columns>
+
                             <DataGridTextColumn Header="Driftsdato"
                                                 Binding="{Binding Dato, StringFormat='{}{0:dd-MM-yyyy}'}"
                                                 Width="120"/>
+
                             <DataGridTextColumn Header="Busser"
                                                 Binding="{Binding AntalBusbesoeg}"
                                                 Width="80"/>
+
                             <DataGridTextColumn Header="Minutter"
                                                 Binding="{Binding Opholdsminutter}"
                                                 Width="90"/>
+
                             <DataGridTextColumn Header="Min./bus"
                                                 Binding="{Binding MinutterPrBus, StringFormat='{}{0:N2}'}"
                                                 Width="90"/>
+
                             <DataGridTextColumn Header="Indkørsel (kr.)"
                                                 Binding="{Binding Indkoerselsbetaling2026, StringFormat='{}{0:N2}'}"
                                                 Width="135"/>
+
                             <DataGridTextColumn Header="Minutbetaling (kr.)"
                                                 Binding="{Binding Minutbetaling2026, StringFormat='{}{0:N2}'}"
                                                 Width="145"/>
+
                             <DataGridTextColumn Header="Omsætning (kr.)"
                                                 Binding="{Binding Omsaetning2026, StringFormat='{}{0:N2}'}"
                                                 Width="*"/>
+
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
             </TabItem>
+
         </TabControl>
     </Grid>
 </Window>
