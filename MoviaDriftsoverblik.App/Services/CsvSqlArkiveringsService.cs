@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Data;
 using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
@@ -8,14 +7,12 @@ using MoviaDriftsoverblik.App.Repositories;
 
 namespace MoviaDriftsoverblik.App.Services
 {
-    // Gemmer én arkiveret CSV-fil og alle dens Success-rækker samlet.
-    // Kaldes først fra WPF, når vi har testet denne service særskilt.
+    // Arkiverer en CSV-fil og dens Success-registreringer i SQL Server.
     public class CsvSqlArkiveringsService
     {
         private readonly SqlForbindelseService _sqlForbindelse;
         private readonly CsvSuccessRegistreringRepository _registreringer;
 
-        // Constructor injection: de nødvendige samarbejdspartnere gives udefra.
         public CsvSqlArkiveringsService(
             SqlForbindelseService sqlForbindelse,
             CsvSuccessRegistreringRepository registreringer)
@@ -27,8 +24,7 @@ namespace MoviaDriftsoverblik.App.Services
                 ?? throw new ArgumentNullException(nameof(registreringer));
         }
 
-        // Returnerer kildefilens ID i databasen.
-        // Samme komplette kildefil gemmes ikke en gang til.
+        // Gemmer kildefilen og returnerer dens database-ID.
         public int GemArkiveretFil(ArkiveretCsvFil fil)
         {
             ArgumentNullException.ThrowIfNull(fil);
@@ -40,11 +36,11 @@ namespace MoviaDriftsoverblik.App.Services
                     "Ugyldigt CSV-filnavn.", nameof(fil));
             }
 
-            // Bruger filens originale bytes fra kildearkivet.
+            // Kontrollerer filens indhold mod det gemte fingeraftryk.
             byte[] originaleBytes = fil.HentOriginaltIndhold();
 
-            string sha256 = Convert.ToHexString(
-                SHA256.HashData(originaleBytes));
+            string sha256 =
+                Convert.ToHexString(SHA256.HashData(originaleBytes));
 
             if (!string.Equals(
                 sha256,
@@ -60,15 +56,13 @@ namespace MoviaDriftsoverblik.App.Services
 
             forbindelse.Open();
 
-            // Begynder én transaktion for hele arkiveringen.
+            // Kildefilen og registreringerne gemmes i samme transaktion.
             using SqlTransaction transaktion =
-                forbindelse.BeginTransaction(
-                    IsolationLevel.Serializable);
+                forbindelse.BeginTransaction(IsolationLevel.Serializable);
 
             try
             {
-                // Kontrollerer om præcis samme kildefil findes.
-                // Låsningen beskytter mod samtidig import.
+                // Kontrollerer om filen findes, og beskytter mod samtidig import.
                 const string findSql = @"
                     SELECT Id
                     FROM dbo.CsvKildeFil WITH (UPDLOCK, HOLDLOCK)
@@ -78,20 +72,17 @@ namespace MoviaDriftsoverblik.App.Services
                     new(findSql, forbindelse, transaktion);
 
                 findKommando.Parameters.Add(
-                    "@Sha256", SqlDbType.Char, 64)
-                    .Value = sha256;
+                    "@Sha256", SqlDbType.Char, 64).Value = sha256;
 
-                object? fundetId =
-                    findKommando.ExecuteScalar();
+                object? fundetId = findKommando.ExecuteScalar();
 
                 int kildeFilId;
 
-                if (fundetId != null &&
-                    fundetId != DBNull.Value)
+                if (fundetId != null && fundetId != DBNull.Value)
                 {
-                    // Kildefilen er allerede arkiveret.
                     kildeFilId = Convert.ToInt32(fundetId);
 
+                    // Kontrollerer antallet af allerede gemte registreringer.
                     const string antalSql = @"
                         SELECT COUNT(*)
                         FROM dbo.CsvSuccessRegistrering
@@ -101,22 +92,19 @@ namespace MoviaDriftsoverblik.App.Services
                         new(antalSql, forbindelse, transaktion);
 
                     antalKommando.Parameters.Add(
-                        "@KildeFilId", SqlDbType.Int)
-                        .Value = kildeFilId;
+                        "@KildeFilId", SqlDbType.Int).Value = kildeFilId;
 
-                    int gemteRaekker = Convert.ToInt32(
-                        antalKommando.ExecuteScalar());
+                    int gemteRaekker =
+                        Convert.ToInt32(antalKommando.ExecuteScalar());
 
-                    // Alle Success-rækker findes allerede.
-                    if (gemteRaekker ==
-                        fil.SuccessRegistreringer.Count)
+                    // Genbruger filens ID, hvis antallet af registreringer stemmer.
+                    if (gemteRaekker == fil.SuccessRegistreringer.Count)
                     {
                         transaktion.Commit();
                         return kildeFilId;
                     }
 
-                    // En kildefil uden registreringer kan færdiggøres.
-                    // En delvist gemt fil kræver nærmere undersøgelse.
+                    // Afviser en eksisterende fil med et afvigende antal rækker.
                     if (gemteRaekker != 0)
                     {
                         throw new InvalidOperationException(
@@ -126,7 +114,7 @@ namespace MoviaDriftsoverblik.App.Services
                 }
                 else
                 {
-                    // Gemmer den originale CSV-fil i SQL Server.
+                    // Gemmer den originale CSV-fil.
                     const string gemFilSql = @"
                         INSERT INTO dbo.CsvKildeFil
                             (Filnavn, Sha256, Filindhold)
@@ -149,11 +137,9 @@ namespace MoviaDriftsoverblik.App.Services
                         "@Filindhold", SqlDbType.VarBinary, -1)
                         .Value = originaleBytes;
 
-                    object? nytId =
-                        filKommando.ExecuteScalar();
+                    object? nytId = filKommando.ExecuteScalar();
 
-                    if (nytId == null ||
-                        nytId == DBNull.Value)
+                    if (nytId == null || nytId == DBNull.Value)
                     {
                         throw new InvalidOperationException(
                             "SQL Server returnerede ikke et fil-ID.");
@@ -162,10 +148,8 @@ namespace MoviaDriftsoverblik.App.Services
                     kildeFilId = Convert.ToInt32(nytId);
                 }
 
-                // Gemmer alle originale Success-rækker.
-                // Gentagne transaktions-ID'er bevares som kildedata.
-                foreach (Busbesoeg besoeg
-                    in fil.SuccessRegistreringer)
+                // Bevarer alle originale Success-rækker, inklusive gentagelser.
+                foreach (Busbesoeg besoeg in fil.SuccessRegistreringer)
                 {
                     _registreringer.GemRegistrering(
                         kildeFilId,
@@ -174,14 +158,13 @@ namespace MoviaDriftsoverblik.App.Services
                         transaktion);
                 }
 
-                // Alle databasehandlinger lykkedes.
                 transaktion.Commit();
 
                 return kildeFilId;
             }
             catch
             {
-                // En fejl medfører ROLLBACK af hele transaktionen.
+                // Ruller transaktionen tilbage ved fejl.
                 if (transaktion.Connection != null)
                 {
                     transaktion.Rollback();
