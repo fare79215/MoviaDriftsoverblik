@@ -1,1 +1,2 @@
-﻿[assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
+﻿// Tillader parallel afvikling af testmetoder.
+[assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]

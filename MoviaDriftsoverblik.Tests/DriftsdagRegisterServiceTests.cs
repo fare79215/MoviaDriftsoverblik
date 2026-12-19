@@ -1,32 +1,26 @@
-﻿
-using System;
+﻿using System;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MoviaDriftsoverblik.App.Models;
 using MoviaDriftsoverblik.App.Services;
 
-// NAMESPACE:
-// Samler testene i vores eksisterende testprojekt.
 namespace MoviaDriftsoverblik.Tests
 {
-    // TESTKLASSE:
-    // Kontrollerer dubletkontrol, sletning og genimport.
+    // Tester import, dubletkontrol, sletning og genimport af busbesøg.
     [TestClass]
     public class DriftsdagRegisterServiceTests
     {
-        // HJÆLPEMETODE:
-        // Opretter et busbesøg til vores tests.
-        //
-        // Datoen bestemmer busbesøgets driftsdato,
-        // fordi Driftsdato beregnes fra Indgangstid.
-        private Busbesoeg OpretBusbesoeg(
+        private readonly DriftsdagRegisterService _service = new();
+
+        // Opretter et busbesøg med testdata.
+        private static Busbesoeg OpretBusbesoeg(
             DateTime indgangstid,
-            int minutter)
+            int minutter,
+            string transaktionsId = "")
         {
-            // OBJEKT:
-            // Opretter et busbesøg med testdata.
             return new Busbesoeg
             {
+                TransaktionsId = transaktionsId,
                 OperatoerKode = "TestOperatoer",
                 Indgangstid = indgangstid,
                 Udgangstid = indgangstid.AddMinutes(minutter),
@@ -35,107 +29,80 @@ namespace MoviaDriftsoverblik.Tests
             };
         }
 
-        // TEST 7:
-        // Flere busbesøg fra samme dato er tilladt,
-        // når de importeres samlet første gang.
+        // Flere busbesøg må gerne have samme driftsdato.
         [TestMethod]
         public void ImporterBusbesoeg_TilladerFlereBusserSammeDato()
         {
-            // ARRANGE:
-            // Opretter servicen og to busbesøg.
-            DriftsdagRegisterService service = new();
-
+            // Arrange
             var besoeg1 = OpretBusbesoeg(
                 new DateTime(2026, 10, 20, 8, 0, 0), 10);
 
             var besoeg2 = OpretBusbesoeg(
                 new DateTime(2026, 10, 20, 9, 0, 0), 15);
 
-            // ACT:
-            // Importerer begge busbesøg samtidigt.
-            service.ImporterBusbesoeg(
-                new[] { besoeg1, besoeg2 });
+            // Act
+            _service.ImporterBusbesoeg(new[] { besoeg1, besoeg2 });
 
-            // ASSERT:
-            // Begge busbesøg skal være registreret.
-            Assert.AreEqual(2, service.HentAlle().Count);
+            // Assert
+            Assert.HasCount(2, _service.HentAlle());
         }
 
-        // TEST 8 (OPDATERET FORRETNINGSREGEL):
-        // Forskellige busbesøg må godt have samme driftsdato,
-        // også når de bliver importeret i to omgange.
+        // Forskellige busbesøg kan importeres på samme dato i flere omgange.
         [TestMethod]
         public void ImporterBusbesoeg_TilladerNyBusSammeDato()
         {
-            // ARRANGE:
-            // Opretter et register og to forskellige busbesøg.
-            DriftsdagRegisterService service = new();
-
+            // Arrange
             var besoeg1 = OpretBusbesoeg(
-                new DateTime(2026, 10, 20, 8, 0, 0), 10);
-            besoeg1.TransaktionsId = "ID-001";
+                new DateTime(2026, 10, 20, 8, 0, 0), 10, "ID-001");
 
             var besoeg2 = OpretBusbesoeg(
-                new DateTime(2026, 10, 20, 9, 0, 0), 15);
-            besoeg2.TransaktionsId = "ID-002";
+                new DateTime(2026, 10, 20, 9, 0, 0), 15, "ID-002");
 
-            // ACT:
-            // Importerer registreringerne i to forskellige omgange.
-            int foersteImport = service.ImporterBusbesoeg(
+            // Act
+            int foersteImport = _service.ImporterBusbesoeg(
                 new[] { besoeg1 });
-            int andenImport = service.ImporterBusbesoeg(
+
+            int andenImport = _service.ImporterBusbesoeg(
                 new[] { besoeg2 });
 
-            // ASSERT:
-            // Begge importeringer skal tilføje ét nyt besøg.
+            // Assert
             Assert.AreEqual(1, foersteImport);
             Assert.AreEqual(1, andenImport);
-            Assert.AreEqual(2, service.HentAlle().Count);
+            Assert.HasCount(2, _service.HentAlle());
         }
 
-        // TEST 9:
-        // Sletter kun busbesøg fra den valgte driftsdato.
+        // Kontrollerer at kun den valgte driftsdato fjernes.
         [TestMethod]
         public void SletDriftsdato_FjernerKunValgtDato()
         {
-            // ARRANGE:
-            DriftsdagRegisterService service = new();
-
+            // Arrange
             var besoeg1 = OpretBusbesoeg(
                 new DateTime(2026, 10, 20, 8, 0, 0), 10);
 
             var besoeg2 = OpretBusbesoeg(
                 new DateTime(2026, 10, 21, 9, 0, 0), 15);
 
-            service.ImporterBusbesoeg(
-                new[] { besoeg1, besoeg2 });
+            _service.ImporterBusbesoeg(new[] { besoeg1, besoeg2 });
 
-            // ACT:
-            // Sletter kun den 20. oktober.
-            int slettede = service.SletDriftsdato(
+            // Act
+            int slettede = _service.SletDriftsdato(
                 new DateTime(2026, 10, 20));
 
-            // ASSERT:
-            // Præcis ét busbesøg skal være slettet.
+            // Assert
             Assert.AreEqual(1, slettede);
+            Assert.HasCount(1, _service.HentAlle());
 
-            // Den anden dato skal stadig eksistere.
-            Assert.AreEqual(1, service.HentAlle().Count);
-
-            Assert.IsTrue(service.ErDriftsdatoImporteret(
-                new DateTime(2026, 10, 21)));
+            Assert.IsTrue(
+                _service.ErDriftsdatoImporteret(
+                    new DateTime(2026, 10, 21)));
         }
 
-        // TEST 10:
-        // Kontrollerer at en slettet dato
-        // kan importeres igen.
+        // Kontrollerer at en slettet driftsdato kan genimporteres.
         [TestMethod]
         public void SletDriftsdato_TilladerGenimport()
         {
-            // ARRANGE:
-            DriftsdagRegisterService service = new();
-
-            DateTime dato = new DateTime(2026, 10, 20);
+            // Arrange
+            DateTime dato = new(2026, 10, 20);
 
             var oprindeligtBesoeg = OpretBusbesoeg(
                 dato.AddHours(8), 10);
@@ -143,142 +110,114 @@ namespace MoviaDriftsoverblik.Tests
             var rettetBesoeg = OpretBusbesoeg(
                 dato.AddHours(8), 20);
 
-            // ACT:
-            // Importerer, sletter og genimporterer.
-            service.ImporterBusbesoeg(
-                new[] { oprindeligtBesoeg });
+            // Act
+            _service.ImporterBusbesoeg(new[] { oprindeligtBesoeg });
+            _service.SletDriftsdato(dato);
+            _service.ImporterBusbesoeg(new[] { rettetBesoeg });
 
-            service.SletDriftsdato(dato);
+            var resultat = _service.HentAlle();
 
-            service.ImporterBusbesoeg(
-                new[] { rettetBesoeg });
+            // Assert
+            Assert.HasCount(1, resultat);
 
-            // ASSERT:
-            // Der må kun være ét busbesøg tilbage.
-            Assert.AreEqual(1, service.HentAlle().Count);
-
-            // Den rettede registrering skal have 20 min.
             Assert.AreEqual(
-                20,
-                service.HentAlle().Sum(
-                    b => b.Opholdsminutter));
+                20, resultat.Sum(b => b.Opholdsminutter));
         }
-        // TEST 15:
-        // Den samme transaktion må kun tælles én gang,
-        // selvom den optræder i flere importerede filer.
+
+        // Samme transaktions-ID må kun registreres én gang.
         [TestMethod]
         public void ImporterBusbesoeg_SpringerGentagetTransaktionsIdOver()
         {
-            // ARRANGE:
-            DriftsdagRegisterService service = new();
+            // Arrange
+            DateTime indgang = new(2026, 10, 2, 23, 55, 0);
 
             var besoeg1 = OpretBusbesoeg(
-                new DateTime(2026, 10, 2, 23, 55, 0), 15);
-            besoeg1.TransaktionsId = "ID-SAMME";
+                indgang, 15, "ID-SAMME");
 
-            // OBJEKT:
-            // En ny forekomst af den samme busregistrering.
             var besoeg2 = OpretBusbesoeg(
-                new DateTime(2026, 10, 2, 23, 55, 0), 15);
-            besoeg2.TransaktionsId = "ID-SAMME";
+                indgang, 15, "ID-SAMME");
 
-            // ACT:
-            int foerste = service.ImporterBusbesoeg(
+            // Act
+            int foerste = _service.ImporterBusbesoeg(
                 new[] { besoeg1 });
-            int anden = service.ImporterBusbesoeg(
+
+            int anden = _service.ImporterBusbesoeg(
                 new[] { besoeg2 });
 
-            // ASSERT:
-            // Første import tilføjer en registrering.
-            // Anden import springer dubletten over.
+            // Assert
             Assert.AreEqual(1, foerste);
             Assert.AreEqual(0, anden);
-            Assert.AreEqual(1, service.HentAlle().Count);
+            Assert.HasCount(1, _service.HentAlle());
         }
 
-        // TEST 16:
-        // Hvis samme ID har forskellige data, må registeret
-        // ikke acceptere en delvis import.
+        // Modstridende oplysninger skal medføre afvisning af hele importen.
         [TestMethod]
         public void ImporterBusbesoeg_AfviserModstridendeIdUdenDelvisImport()
         {
-            // ARRANGE:
-            DriftsdagRegisterService service = new();
+            // Arrange
             var oprindelig = OpretBusbesoeg(
-                new DateTime(2026, 10, 2, 8, 0, 0), 10);
-            oprindelig.TransaktionsId = "ID-A";
-            service.ImporterBusbesoeg(new[] { oprindelig });
+                new DateTime(2026, 10, 2, 8, 0, 0), 10, "ID-A");
 
-            // OBJEKT:
-            // Ny registrering, som ellers ville være gyldig.
+            _service.ImporterBusbesoeg(new[] { oprindelig });
+
             var ny = OpretBusbesoeg(
-                new DateTime(2026, 10, 2, 9, 0, 0), 8);
-            ny.TransaktionsId = "ID-B";
+                new DateTime(2026, 10, 2, 9, 0, 0), 8, "ID-B");
 
-            // OBJEKT:
-            // Samme ID som den oprindelige, men andre minutter.
+            // Samme transaktions-ID med forskellige opholdsminutter.
             var modstridende = OpretBusbesoeg(
-                new DateTime(2026, 10, 2, 8, 0, 0), 12);
-            modstridende.TransaktionsId = "ID-A";
+                new DateTime(2026, 10, 2, 8, 0, 0), 12, "ID-A");
 
-            // ACT OG ASSERT:
-            // Fejlen opdages, før ID-B tilføjes til registeret.
+            // Act og Assert
             Assert.ThrowsExactly<InvalidOperationException>(() =>
-                service.ImporterBusbesoeg(
+                _service.ImporterBusbesoeg(
                     new[] { ny, modstridende }));
 
-            // ASSERT:
-            // Kun den oprindelige registrering må eksistere.
-            Assert.AreEqual(1, service.HentAlle().Count);
+            var resultat = _service.HentAlle();
+
+            Assert.HasCount(1, resultat);
+            Assert.AreEqual("ID-A", resultat[0].TransaktionsId);
+            Assert.AreEqual(10, resultat[0].Opholdsminutter);
         }
 
-        // TEST 17:
-        // Sletning skal bruge INDGANGSDATOEN,
-        // ikke tidspunktet hvor bussen kører ud.
+        // Driftsdatoen følger indgangstidspunktet ved besøg over midnat.
         [TestMethod]
         public void SletDriftsdato_FjernerRigtigDatoOgTilladerGenimport()
         {
-            // ARRANGE:
-            DriftsdagRegisterService service = new();
+            // Arrange
             DateTime andenOktober = new(2026, 10, 2);
 
-            // BUS 1:
-            // Indgang 2. oktober, udgang 3. oktober.
             var overMidnat = OpretBusbesoeg(
-                new DateTime(2026, 10, 2, 23, 55, 0), 15);
-            overMidnat.TransaktionsId = "ID-OVER-MIDNAT";
+                new DateTime(2026, 10, 2, 23, 55, 0),
+                15,
+                "ID-OVER-MIDNAT");
 
-            // BUS 2:
-            // Indgang 3. oktober. Skal IKKE slettes.
             var tredjeOktober = OpretBusbesoeg(
-                new DateTime(2026, 10, 3, 0, 10, 0), 5);
-            tredjeOktober.TransaktionsId = "ID-TREDJE";
+                new DateTime(2026, 10, 3, 0, 10, 0),
+                5,
+                "ID-TREDJE");
 
-            service.ImporterBusbesoeg(
+            _service.ImporterBusbesoeg(
                 new[] { overMidnat, tredjeOktober });
 
-            // ACT:
-            // Sletter alle besøg med indgang den 2. oktober.
-            int antalSlettede = service.SletDriftsdato(andenOktober);
+            // Act
+            int antalSlettede = _service.SletDriftsdato(andenOktober);
 
-            // ASSERT:
-            // Bus 1 slettes, bus 2 bevares.
+            var resultat = _service.HentAlle();
+
+            // Assert
             Assert.AreEqual(1, antalSlettede);
-            Assert.AreEqual(1, service.HentAlle().Count);
+            Assert.HasCount(1, resultat);
+
             Assert.AreEqual(
                 new DateTime(2026, 10, 3),
-                service.HentAlle()[0].Driftsdato);
+                resultat[0].Driftsdato);
 
-            // ACT:
-            // Genimporterer den samme samling.
-            // Den slettede bus skal genskabes,
-            // mens bus 2 bliver genkendt som dublet.
-            int antalNye = service.ImporterBusbesoeg(
+            // Genimporterer begge besøg og kontrollerer dubletbeskyttelsen.
+            int antalNye = _service.ImporterBusbesoeg(
                 new[] { overMidnat, tredjeOktober });
 
-            // ASSERT:
             Assert.AreEqual(1, antalNye);
-            Assert.AreEqual(2, service.HentAlle().Count);
+            Assert.HasCount(2, _service.HentAlle());
         }
     }
 }

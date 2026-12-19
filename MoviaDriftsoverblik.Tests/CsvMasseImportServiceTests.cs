@@ -1,163 +1,101 @@
-﻿
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MoviaDriftsoverblik.App.Services;
 
-// NAMESPACE:
-// Samler testene i vores testprojekt.
 namespace MoviaDriftsoverblik.Tests
 {
-    // KLASSE:
-    // Indeholder automatiske tests af masseimporten.
+    // Tester masseimport af CSV-filer og håndtering af ugyldige data.
     [TestClass]
     public class CsvMasseImportServiceTests
     {
-        // TESTMETODE 5:
-        // Kontrollerer import af flere CSV-filer.
-        [TestMethod]
-        public void LaesFiler_ImportererFlereCsvFiler()
+        private readonly CsvMasseImportService _service = new();
+
+        private readonly string _mappe = Path.Combine(
+            Path.GetTempPath(),
+            $"csvtest_{Guid.NewGuid():N}");
+
+        private const string Kolonner =
+            "sendstatus,operatorId,entranceDateTime,exitDateTime,quantity\n";
+
+        // Opretter en midlertidig mappe før hver test.
+        [TestInitialize]
+        public void OpretTestmappe()
         {
-            // ARRANGE:
-            // Opretter to midlertidige filstier.
-            string filsti1 = Path.Combine(
-                Path.GetTempPath(),
-                $"csvtest_{Guid.NewGuid():N}.csv");
+            Directory.CreateDirectory(_mappe);
+        }
 
-            string filsti2 = Path.Combine(
-                Path.GetTempPath(),
-                $"csvtest_{Guid.NewGuid():N}.csv");
-
-            try
+        // Fjerner testfiler og mappe efter hver test.
+        [TestCleanup]
+        public void RydOp()
+        {
+            if (Directory.Exists(_mappe))
             {
-                // STRING:
-                // Definerer CSV-filernes kolonner.
-                string kolonner =
-                    "sendstatus,operatorId,entranceDateTime,exitDateTime,quantity";
-
-                // STRING:
-                // Første fil indeholder en Success
-                // og en Failed-registrering.
-                string csv1 =
-                    kolonner + "\n" +
-                    "Success,Operatoer01,2026-10-20 08:00,2026-10-20 08:10,10\n" +
-                    "Failed,Operatoer02,2026-10-20 09:00,2026-10-20 09:30,30";
-
-                // STRING:
-                // Anden fil indeholder en Success
-                // fra en anden driftsdato.
-                string csv2 =
-                    kolonner + "\n" +
-                    "Success,Operatoer01,2026-10-21 10:00,2026-10-21 10:15,15";
-
-                // METODE:
-                // Skriver indholdet til begge filer.
-                File.WriteAllText(filsti1, csv1);
-                File.WriteAllText(filsti2, csv2);
-
-                // OBJEKT:
-                // Opretter masseimportservicen.
-                CsvMasseImportService service = new();
-
-                // ACT:
-                // Importerer begge CSV-filer.
-                var resultat = service.LaesFiler(
-                    new[] { filsti1, filsti2 });
-
-                // ASSERT:
-                // Kontrollerer antallet af busbesøg.
-                Assert.AreEqual(2, resultat.Count);
-
-                // ASSERT:
-                // Kontrollerer samlede opholdsminutter.
-                Assert.AreEqual(
-                    25,
-                    resultat.Sum(b => b.Opholdsminutter));
-
-                // ASSERT:
-                // Kontrollerer antallet af driftsdage.
-                Assert.AreEqual(
-                    2,
-                    resultat.Select(b => b.Driftsdato)
-                            .Distinct()
-                            .Count());
-            }
-            finally
-            {
-                // OPRYDNING:
-                // Sletter midlertidige CSV-filer.
-                if (File.Exists(filsti1))
-                    File.Delete(filsti1);
-
-                if (File.Exists(filsti2))
-                    File.Delete(filsti2);
+                Directory.Delete(_mappe, true);
             }
         }
 
-        // TESTMETODE 6:
-        // Kontrollerer at hele importen afvises,
-        // hvis en af filerne indeholder en fejl.
+        // Kontrollerer import af flere CSV-filer med forskellige driftsdatoer.
+        [TestMethod]
+        public void LaesFiler_ImportererFlereCsvFiler()
+        {
+            // Arrange
+            string filsti1 = Path.Combine(_mappe, "20.csv");
+            string filsti2 = Path.Combine(_mappe, "21.csv");
+
+            string csv1 =
+                Kolonner +
+                "Success,Operatoer01,2026-10-20 08:00,2026-10-20 08:10,10\n" +
+                "Failed,Operatoer02,2026-10-20 09:00,2026-10-20 09:30,30";
+
+            string csv2 =
+                Kolonner +
+                "Success,Operatoer01,2026-10-21 10:00,2026-10-21 10:15,15";
+
+            File.WriteAllText(filsti1, csv1);
+            File.WriteAllText(filsti2, csv2);
+
+            // Act
+            var resultat = _service.LaesFiler(
+                new[] { filsti1, filsti2 });
+
+            // Assert
+            Assert.HasCount(2, resultat);
+
+            Assert.AreEqual(
+                25, resultat.Sum(b => b.Opholdsminutter));
+
+            Assert.AreEqual(
+                2, resultat.Select(b => b.Driftsdato)
+                           .Distinct()
+                           .Count());
+        }
+
+        // Kontrollerer at masseimporten afvises ved ugyldige opholdsminutter.
         [TestMethod]
         public void LaesFiler_AfviserSamletImportVedFejl()
         {
-            // ARRANGE:
-            // Opretter to midlertidige filstier.
-            string filsti1 = Path.Combine(
-                Path.GetTempPath(),
-                $"csvtest_{Guid.NewGuid():N}.csv");
+            // Arrange
+            string filsti1 = Path.Combine(_mappe, "20.csv");
+            string filsti2 = Path.Combine(_mappe, "21.csv");
 
-            string filsti2 = Path.Combine(
-                Path.GetTempPath(),
-                $"csvtest_{Guid.NewGuid():N}.csv");
+            string csv1 =
+                Kolonner +
+                "Success,Operatoer01,2026-10-20 08:00,2026-10-20 08:10,10";
 
-            try
+            string csv2 =
+                Kolonner +
+                "Success,Operatoer02,2026-10-21 09:00,2026-10-21 09:30,ABC";
+
+            File.WriteAllText(filsti1, csv1);
+            File.WriteAllText(filsti2, csv2);
+
+            // Act og Assert
+            Assert.ThrowsExactly<FormatException>(() =>
             {
-                // STRING:
-                // Definerer CSV-filernes kolonner.
-                string kolonner =
-                    "sendstatus,operatorId,entranceDateTime,exitDateTime,quantity";
-
-                // STRING:
-                // Første CSV-fil indeholder gyldige data.
-                string csv1 =
-                    kolonner + "\n" +
-                    "Success,Operatoer01,2026-10-20 08:00,2026-10-20 08:10,10";
-
-                // STRING:
-                // Anden CSV-fil indeholder ugyldig quantity.
-                string csv2 =
-                    kolonner + "\n" +
-                    "Success,Operatoer02,2026-10-21 09:00,2026-10-21 09:30,ABC";
-
-                // METODE:
-                // Opretter begge CSV-filer.
-                File.WriteAllText(filsti1, csv1);
-                File.WriteAllText(filsti2, csv2);
-
-                // OBJEKT:
-                // Opretter masseimportservicen.
-                CsvMasseImportService service = new();
-
-                // ACT OG ASSERT:
-                // Kontrollerer at servicen afviser
-                // importen ved ugyldige data.
-                Assert.ThrowsExactly<FormatException>(() =>
-                {
-                    service.LaesFiler(
-                        new[] { filsti1, filsti2 });
-                });
-            }
-            finally
-            {
-                // OPRYDNING:
-                // Sletter de midlertidige filer.
-                if (File.Exists(filsti1))
-                    File.Delete(filsti1);
-
-                if (File.Exists(filsti2))
-                    File.Delete(filsti2);
-            }
+                _service.LaesFiler(new[] { filsti1, filsti2 });
+            });
         }
     }
 }
