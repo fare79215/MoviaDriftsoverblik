@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,17 +8,14 @@ using MoviaDriftsoverblik.App.Services;
 
 namespace MoviaDriftsoverblik.App
 {
-    // Denne del af MainWindow håndterer SQL-arkivering.
-    // partial betyder, at MainWindow er fordelt på flere filer.
+    // Håndterer arkivering af CSV-filer fra brugergrænsefladen.
     public partial class MainWindow
     {
         private async void GemTilSql_Click(
             object sender,
             RoutedEventArgs e)
         {
-            // Henter CSV-filerne fra vores kildearkiv.
-            List<ArkiveretCsvFil> filer =
-                _kildearkiv.HentFiler();
+            List<ArkiveretCsvFil> filer = _kildearkiv.HentFiler();
 
             if (filer.Count == 0)
             {
@@ -28,10 +24,11 @@ namespace MoviaDriftsoverblik.App
                     "Ingen filer at gemme",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
+
                 return;
             }
 
-            // Medarbejderen skal bekræfte lagringen.
+            // Brugeren skal bekræfte arkiveringen.
             MessageBoxResult svar = MessageBox.Show(
                 $"Vil du arkivere {filer.Count} CSV-fil(er) og deres " +
                 "Success-registreringer i SQL Server?\n\n" +
@@ -41,23 +38,25 @@ namespace MoviaDriftsoverblik.App
                 MessageBoxImage.Question);
 
             if (svar != MessageBoxResult.Yes)
+            {
                 return;
+            }
 
-            // Forhindrer gentagne klik under arkivering.
+            // Forhindrer gentagne klik under arkiveringen.
             Button? knap = sender as Button;
 
             if (knap != null)
+            {
                 knap.IsEnabled = false;
+            }
 
             int behandledeFiler = 0;
 
-            ImportStatus.Text =
-                "Gemmer CSV-arkivet i SQL Server ...";
+            ImportStatus.Text = "Gemmer CSV-arkivet i SQL Server ...";
 
             try
             {
-                // Task.Run holder WPF-vinduet responsivt,
-                // mens databasearbejdet udføres.
+                // Udfører databasearbejdet i baggrunden.
                 await Task.Run(() =>
                 {
                     SqlForbindelseService sqlForbindelse = new();
@@ -68,9 +67,7 @@ namespace MoviaDriftsoverblik.App
 
                     foreach (ArkiveretCsvFil fil in filer)
                     {
-                        // Gemmer fil og Success-rækker samlet.
                         arkivering.GemArkiveretFil(fil);
-
                         behandledeFiler++;
                     }
                 });
@@ -87,8 +84,8 @@ namespace MoviaDriftsoverblik.App
             }
             catch (Exception fejl)
             {
-                // Tidligere gennemførte filer kan være
-                // gemt, selvom en senere fil fejler.
+                // Hver fil gemmes i sin egen transaktion.
+                // Tidligere gennemførte filer kan derfor være gemt.
                 ImportStatus.Text =
                     $"SQL-arkivering afbrudt efter {behandledeFiler} " +
                     $"gennemførte fil(er).\n{fejl.Message}";
@@ -103,9 +100,11 @@ namespace MoviaDriftsoverblik.App
             }
             finally
             {
-                // Aktiverer knappen igen.
+                // Genaktiverer knappen, også hvis arkiveringen fejler.
                 if (knap != null)
+                {
                     knap.IsEnabled = true;
+                }
             }
         }
     }

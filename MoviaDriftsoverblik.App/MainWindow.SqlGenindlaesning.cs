@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
@@ -8,7 +7,7 @@ using MoviaDriftsoverblik.App.Services;
 
 namespace MoviaDriftsoverblik.App
 {
-    // Håndterer indlæsning fra SQL ved WPF-opstart.
+    // Genindlæser arkiverede CSV-filer ved programmets opstart.
     public partial class MainWindow
     {
         private bool _sqlIndlaesningStartet;
@@ -17,9 +16,11 @@ namespace MoviaDriftsoverblik.App
             object sender,
             RoutedEventArgs e)
         {
-            // Forhindrer gentagen indlæsning.
+            // Forhindrer gentagen indlæsning ved opstart.
             if (_sqlIndlaesningStartet)
+            {
                 return;
+            }
 
             _sqlIndlaesningStartet = true;
 
@@ -28,23 +29,19 @@ namespace MoviaDriftsoverblik.App
 
             try
             {
-                // Henter SQL-data uden at blokere WPF.
-                List<ArkiveretCsvFil> filer =
-                    await Task.Run(() =>
-                    {
-                        SqlForbindelseService sql = new();
+                // Henter data i baggrunden, så brugergrænsefladen forbliver aktiv.
+                List<ArkiveretCsvFil> filer = await Task.Run(() =>
+                {
+                    SqlForbindelseService sql = new();
 
-                        CsvSqlLaeseRepository repository =
-                            new(sql);
+                    CsvSqlLaeseRepository repository = new(sql);
 
-                        return repository.HentAlleArkiveredeFiler();
-                    });
+                    return repository.HentAlleArkiveredeFiler();
+                });
 
-                // Lægger data i programmets kildearkiv.
-                int nyeFiler =
-                    _kildearkiv.IndlaesArkiveredeFiler(filer);
+                // Tilføjer de arkiverede filer til programmets kildearkiv.
+                int nyeFiler = _kildearkiv.IndlaesArkiveredeFiler(filer);
 
-                // Opdaterer WPF-oversigten.
                 OpdaterOversigt();
 
                 ImportStatus.Text =
@@ -54,7 +51,7 @@ namespace MoviaDriftsoverblik.App
             }
             catch (Exception fejl)
             {
-                // Almindelig CSV-import kan fortsat benyttes.
+                // CSV-import kan fortsat benyttes ved fejl i SQL-indlæsningen.
                 ImportStatus.Text =
                     "SQL-indlæsning kunne ikke gennemføres: " +
                     fejl.Message;
