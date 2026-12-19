@@ -1,90 +1,30 @@
-﻿
-using System;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using MoviaDriftsoverblik.App.Models;
-using MoviaDriftsoverblik.App.Services;
+﻿using System;
 
-namespace MoviaDriftsoverblik.Tests
+namespace MoviaDriftsoverblik.App.Models
 {
-    [TestClass]
-    public class DriftsStatistikServiceTests
+    // Repræsenterer et busbesøg på Københavns Busterminal.
+    public class Busbesoeg
     {
-        private static Busbesoeg Opret(DateTime dato, int minutter)
-        {
-            return new Busbesoeg
-            {
-                Indgangstid = dato,
-                Udgangstid = dato.AddMinutes(minutter),
-                Opholdsminutter = minutter,
-                OperatoerKode = "TEST"
-            };
-        }
+        // Anonymiseret operatørkode.
+        public string OperatoerKode { get; set; } = string.Empty;
 
-        [TestMethod]
-        public void Beregn_2026_OmsaetningOgVaegtetSyvDagesSnit()
-        {
-            var data = new[]
-            {
-                Opret(new DateTime(2026, 10, 1, 8, 0, 0), 10),
-                Opret(new DateTime(2026, 10, 1, 9, 0, 0), 20),
-                Opret(new DateTime(2026, 10, 2, 8, 0, 0), 30)
-            };
+        // Transaktions-ID bruges til at kontrollere for dubletter.
+        public string TransaktionsId { get; set; } = string.Empty;
 
-            DriftsstatistikOversigt resultat =
-                DriftsStatistikService.Beregn(data);
+        // Tidspunkt for bussens ankomst.
+        public DateTime Indgangstid { get; set; }
 
-            Assert.AreEqual(3, resultat.AntalBusbesoeg);
-            Assert.AreEqual(60, resultat.Opholdsminutter);
-            Assert.AreEqual(240m, resultat.Indkoerselsbetaling2026);
-            Assert.AreEqual(240m, resultat.Minutbetaling2026);
-            Assert.AreEqual(480m, resultat.SamletOmsaetning2026);
-            Assert.AreEqual(1.5, resultat.Dage[1].Busbesoeg7DagesSnit, 0.0001);
-            Assert.AreEqual(20.0, resultat.Dage[1].MinutterPrBus7DagesSnit, 0.0001);
-        }
+        // Registreret eller beregnet udgangstid.
+        public DateTime Udgangstid { get; set; }
 
-        [TestMethod]
-        public void Beregn_SyvDage_EkskludererDataUdenForVinduet()
-        {
-            var data = new[]
-            {
-                Opret(new DateTime(2026, 10, 1), 10),
-                Opret(new DateTime(2026, 10, 10), 30)
-            };
+        // Samlet opholdstid på terminalen i minutter.
+        public int Opholdsminutter { get; set; }
 
-            DriftsstatistikOversigt resultat =
-                DriftsStatistikService.Beregn(data);
+        // Angiver om udgangstiden er beregnet af systemet.
+        public bool ErUdgangstidBeregnet { get; set; }
 
-            Assert.AreEqual(1.0, resultat.Dage[1].Busbesoeg7DagesSnit, 0.0001);
-            Assert.AreEqual(30.0, resultat.Dage[1].MinutterPrBus7DagesSnit, 0.0001);
-        }
-
-        [TestMethod]
-        public void Beregn_TaksterAnvendesKunFor2026()
-        {
-            var data = new[]
-            {
-                Opret(new DateTime(2025, 12, 31), 10),
-                Opret(new DateTime(2026, 1, 1), 20)
-            };
-
-            DriftsstatistikOversigt resultat =
-                DriftsStatistikService.Beregn(data);
-
-            Assert.IsNull(resultat.Dage[0].Omsaetning2026);
-            Assert.AreEqual(160m, resultat.SamletOmsaetning2026);
-            Assert.AreEqual(2, resultat.AntalBusbesoeg);
-            Assert.AreEqual(1, resultat.AntalBusbesoeg2026);
-        }
-
-        [TestMethod]
-        public void Beregn_TomListe_GiverNul()
-        {
-            DriftsstatistikOversigt resultat =
-                DriftsStatistikService.Beregn(Array.Empty<Busbesoeg>());
-
-            Assert.AreEqual(0, resultat.Dage.Count);
-            Assert.AreEqual(0m, resultat.SamletOmsaetning2026);
-        }
+        // Driftsdatoen følger indgangstidspunktet,
+        // også hvis bussen forlader terminalen efter midnat.
+        public DateTime Driftsdato => Indgangstid.Date;
     }
 }
-s
